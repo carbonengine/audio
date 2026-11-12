@@ -83,6 +83,10 @@ const Be::ClassInfo* AudManager::ExposeToBlue()
 		MAP_PROPERTY( "worldRebaseDistance", GetWorldRebaseDistance, SetWorldRebaseDistance, "How far the player gets from Wwise's origin, in game units, before the origin moves to the player and everything still in the world is sent to Wwise again. 0 moves it to the player on every frame the player is not warping, so Wwise gets positions relative to the player as before. Infinity never moves it from where the player first was.")
 		MAP_PROPERTY_READONLY( "worldRebases", GetWorldRebases, "Times Wwise's origin moved to the player." )
 
+		MAP_PROPERTY_READONLY( "jobWorkerThreadCount", GetJobWorkerThreadCount, "Threads running Wwise's audio jobs next to its audio thread. 0 when AudSettings.jobWorkerThreads left them off." )
+		MAP_PROPERTY_READONLY( "jobWorkerRequestsServed", GetJobWorkerRequestsServed, "Worker requests from Wwise that the job worker threads have served since audio initialized. Stays 0 while jobWorkerThreadCount is 0." )
+		MAP_PROPERTY( "jobWorkersActive", GetJobWorkersActive, SetJobWorkersActive, "How many of the job worker threads Wwise may use at once [1-jobWorkerThreadCount]. Has no effect while jobWorkerThreadCount is 0." )
+
 		// Obstruction / occlusion
 		MAP_PROPERTY( "obstructionOcclusionEnabled", GetObstructionOcclusionEnabled, SetObstructionOcclusionEnabled, "Enable or disable game-driven obstruction/occlusion processing. Disabling fades all values back to clear.")
 		MAP_PROPERTY( "obstructionOcclusionFadeRate", GetObstructionOcclusionFadeRate, SetObstructionOcclusionFadeRate, "How fast obstruction/occlusion values fade towards their targets, in units per second. 0 = instantaneous.")
