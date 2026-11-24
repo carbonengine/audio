@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cwchar>
+#include <iterator>
 
 AudJobWorkerPool::~AudJobWorkerPool()
 {
@@ -55,6 +57,13 @@ bool AudJobWorkerPool::Start( uint32_t threadCount )
 			return false;
 		}
 		m_threads.push_back( thread );
+
+#if defined( _WIN32 )
+		// Wwise names its threads only for debuggers, so profilers such as Tracy would show these as numbers.
+		wchar_t description[32];
+		swprintf( description, std::size( description ), L"CarbonAudio::JobWorker-%u", i );
+		SetThreadDescription( thread, description );
+#endif
 	}
 	return true;
 }

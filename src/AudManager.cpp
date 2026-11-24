@@ -28,7 +28,9 @@
 #include "tbb/parallel_for.h"
 
 #include <algorithm>
+#include <memory>
 #include <thread>
+#include <vector>
 
 #include "AudActionLog.h"
 #include "AudEmitter.h"
@@ -56,6 +58,17 @@ CCP_STATS_DECLARE( nbActiveEvents, "CarbonAudio/AudManager/ActiveEvents", false,
 #endif
 
 static CcpLogChannel_t s_ch = CCP_LOG_DEFINE_CHANNEL( "AudioManager" );
+
+// Wwise's profiler timers become zones in this telemetry category, so Tracy shows what Wwise ran on each thread, the job workers included.
+static const CcpTelemetryCategory& AudioTelemetryCategory()
+{
+	static const CcpTelemetryCategory& category = CcpTelemetryCategoryRegister( "audio", CcpColor::DarkOrchid ).first;
+	return category;
+}
+
+// Wwise pushes and pops its timers in pairs on the thread doing the work. A null entry stands in while no profiler is
+// connected, so every pop still matches its push.
+static thread_local std::vector<std::unique_ptr<TelemetryZone>> t_wwiseTimerZones;
 
 static void WwiseAssertHook( const char* in_pszExpression, const char* in_pszFileName, int in_lineNumber )
 {
@@ -396,6 +409,8 @@ bool AudManager::InitSound()
 	AK::SoundEngine::GetDefaultPlatformInitSettings( platformInitSettings );
 	initSettings.uCommandQueueSize = 512000;
 #ifndef AK_OPTIMIZED
+	// Registered before any capture starts, so tools that activate every registered category pick it up.
+	AudioTelemetryCategory();
 	initSettings.fnProfilerPopTimer = AkPlatformProfilerPopTimer;
 	initSettings.fnProfilerPushTimer = AkPlatformProfilerPushTimer;
 	initSettings.fnProfilerPostMarker = AkPlatformProfilerPostmarker;
@@ -1465,7 +1480,10 @@ std::vector<AudGameObjResource*> AudManager::GetAwakeAudioEmitters()
 // Callback from Wwise to use for tracking performance of the sound engine. This is called when a timer stops. Only applicable in Profile or Debug Wwise flavors.
 void AudManager::AkPlatformProfilerPopTimer()
 {
-	// TracyLeaveZone( g_audioManager );
+	if( !t_wwiseTimerZones.empty() )
+	{
+		t_wwiseTimerZones.pop_back();
+	}
 }
 
 // Callback from Wwise to use for tracking performance of the sound engine. This is called when special Wwise events happen like voice starvation.
@@ -1480,7 +1498,8 @@ void AudManager::AkPlatformProfilerPostmarker( AkPluginID in_uPluginID, const ch
 // Callback from Wwise to use for tracking performance of the sound engine. This is called when a timer starts. Only applicable in Profile or Debug Wwise flavors.
 void AudManager::AkPlatformProfilerPushTimer( AkPluginID in_uPluginID, const char* in_pszZoneName )
 {
-        // TracyEnterZone( g_audioManager, in_pszZoneName, __FILE__, __LINE__);
+	// Only build a zone while a profiler is connected, so the timers cost next to nothing otherwise.
+	t_wwiseTimerZones.push_back( CcpTelemetryIsConnected() ? std::make_unique<TelemetryZone>( AudioTelemetryCategory(), in_pszZoneName, __FILE__, __LINE__ ) : nullptr );
 }
 
 //-----------------------------------------------------
