@@ -76,6 +76,15 @@ public:
 	std::string GetSendReport( size_t count ) const;
 
 	/**
+	 * @brief The edges of the geometry in Wwise near a point, placed the way Wwise was told to place them, for drawing.
+	 *
+	 * Edges between two triangles in one plane are left out, as sound can't bend round them.
+	 *
+	 * @return Both ends of each edge in trinity's space, six values per edge.
+	 */
+	std::vector<float> GetEdgesInWwise( const Vector3& centre, float radius );
+
+	/**
 	 * @brief Welds vertices that share a position and drops triangles Wwise can't use.
 	 *
 	 * Wwise finds diffraction edges through shared vertex indices, so render meshes with split

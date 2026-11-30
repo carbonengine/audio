@@ -230,6 +230,16 @@ public:
 	std::vector<AudGameObjResource*> GetPrioritizedAudioEmitters();
 	// Get the emitters that are currently awake (not culled) in the sound prioritization system. Built-in system objects (UI, music, listener) are excluded.
 	std::vector<AudGameObjResource*> GetAwakeAudioEmitters();
+	// The sound paths Wwise Spatial Audio currently has from every awake emitter to the listener, for drawing them.
+	// One entry per path: emitter id, emitter x, y, z, the listener x, y, z Wwise found the path from, flags (1: the
+	// emitter is playing, 2: the listener is in its range), diffraction [0, 1], transmission loss [0, 1], gain, node
+	// count, then x, y, z and through-a-portal (1 or 0) for each node, the node nearest the listener first. Positions are
+	// in the game's coordinates. An emitter Wwise has no path for gets one entry with a node count of -1: it has a clear
+	// line to the listener, is out of range, or cannot be reached through any portal.
+	std::vector<std::vector<double>> GetSoundPaths();
+	// The edges sound can bend round in the geometry Wwise has within radius of a point, as Wwise places them, for
+	// drawing: x, y, z of both ends of each edge, six values per edge, in the game's coordinates.
+	std::vector<double> GetAudioGeometryEdges( float x, float y, float z, float radius );
 	// Calls visitor for each awake emitter under the prioritization lock. Same exclusions as GetAwakeAudioEmitters.
 	// Keep the visitor cheap, don't take audio locks in it and don't keep the pointer.
 	template<typename Visitor>
