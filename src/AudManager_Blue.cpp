@@ -270,6 +270,25 @@ const Be::ClassInfo* AudManager::ExposeToBlue()
 		)
 		MAP_METHOD_AND_WRAP
 		(
+			"GetSoundPaths",
+			GetSoundPaths,
+			"The sound paths Wwise Spatial Audio currently has from every awake emitter to the listener, for drawing them. "
+			"A list with one entry per path: [emitter id, emitter x, y, z, listener x, y, z the path was found from, "
+			"flags (1: playing, 2: listener in range), diffraction (0-1), transmission loss (0-1), gain, node count, "
+			"then x, y, z, through-a-portal (1 or 0) for each node, nearest the listener first]. "
+			"An emitter Wwise has no path for gets one entry with a node count of -1: it has a clear line to the listener, "
+			"is out of range, or cannot be reached through any portal. Takes the sound engine's lock: for debugging only."
+		)
+		MAP_METHOD_AND_WRAP
+		(
+			"GetAudioGeometryEdges",
+			GetAudioGeometryEdges,
+			"The edges sound can bend round in the geometry Wwise has near a point, placed as Wwise places them, for drawing. "
+			":param x, y, z: the point, in the game's coordinates. :param radius: how far from it, in metres. "
+			":return: a flat list, x, y, z of both ends of each edge, six values per edge. For debugging only."
+		)
+		MAP_METHOD_AND_WRAP
+		(
 			"StartProfilerCapture",
 			StartProfilerCapture,
 			"Starts recording the sound engine profiling information into a file."

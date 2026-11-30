@@ -1412,6 +1412,123 @@ std::vector<AudGameObjResource*> AudManager::GetAwakeAudioEmitters()
 	ForEachAwakeAudioEmitter( [&result]( AudGameObjResource* emitter ) { result.push_back( emitter ); } );
 	return result;
 }
+
+void AudManager::SetNumberOfPrimaryRays( int value )
+{
+	m_spatialAudioSettings->SetNumberOfPrimaryRays( value );
+	if( m_spatialAudioInitialized )
+	{
+		AK::SpatialAudio::SetNumberOfPrimaryRays( static_cast<AkUInt32>( std::max( 1, value ) ) );
+	}
+}
+
+void AudManager::SetMaxDiffractionOrder( int value )
+{
+	m_spatialAudioSettings->SetMaxDiffractionOrder( value );
+	if( m_spatialAudioInitialized )
+	{
+		// Paths found with the old order are dropped, so the change shows at once.
+		AK::SpatialAudio::SetDiffractionOrder( static_cast<AkUInt32>( std::max( 0, std::min( 8, value ) ) ), true );
+	}
+}
+
+void AudManager::SetLoadBalancingSpread( int value )
+{
+	m_spatialAudioSettings->SetLoadBalancingSpread( value );
+	if( m_spatialAudioInitialized )
+	{
+		AK::SpatialAudio::SetLoadBalancingSpread( static_cast<AkUInt32>( std::max( 1, value ) ) );
+	}
+}
+
+std::vector<double> AudManager::GetAudioGeometryEdges( float x, float y, float z, float radius )
+{
+	const std::vector<float> edges = AudGeometryManager::Get().GetEdgesInWwise( Vector3( x, y, z ), radius );
+	return std::vector<double>( edges.begin(), edges.end() );
+}
+
+std::vector<std::vector<double>> AudManager::GetSoundPaths()
+{
+	std::vector<std::vector<double>> result;
+	if( !m_spatialAudioInitialized )
+	{
+		return result;
+	}
+
+	const AudListenerPtr listener = GetListener();
+	const Vector3 listenerPosition = listener ? listener->GetPosition() : Vector3();
+
+	// What is known about each emitter is read first: the query takes the sound engine's lock, which must not be
+	// waited for under the prioritization lock.
+	struct EmitterState
+	{
+		AkGameObjectID id;
+		double flags;
+	};
+	std::vector<EmitterState> emitters;
+	ForEachAwakeAudioEmitter( [&emitters, &listenerPosition]( AudGameObjResource* emitter )
+	{
+		const double flags = ( emitter->HasPlayingVoices() ? 1.0 : 0.0 ) + ( emitter->IsListenerInRange( listenerPosition ) ? 2.0 : 0.0 );
+		emitters.push_back( { emitter->GetID(), flags } );
+	} );
+
+	// Wwise keeps positions left-handed: Z is flipped against the game's, as for the geometry and emitters sent to it.
+	auto appendPosition = []( std::vector<double>& entry, const AkVector64& position )
+	{
+		entry.push_back( position.X );
+		entry.push_back( position.Y );
+		entry.push_back( -position.Z );
+	};
+
+	constexpr AkUInt32 kMaxPathsPerEmitter = 8;
+	AkDiffractionPathInfo paths[kMaxPathsPerEmitter];
+	for( const EmitterState& emitter : emitters )
+	{
+		AkVector64 wwiseListenerPosition;
+		AkVector64 emitterPosition;
+		AkUInt32 pathCount = kMaxPathsPerEmitter;
+		if( AK::SpatialAudio::QueryDiffractionPaths( emitter.id, 0, wwiseListenerPosition, emitterPosition, paths, pathCount ) != AK_Success )
+		{
+			continue;
+		}
+		auto startEntry = [&]( std::vector<double>& entry )
+		{
+			entry.push_back( static_cast<double>( emitter.id ) );
+			// Not path.emitterPos: Wwise leaves that at the origin unless the emitter is a radial one.
+			appendPosition( entry, emitterPosition );
+			appendPosition( entry, wwiseListenerPosition );
+			entry.push_back( emitter.flags );
+		};
+		if( pathCount == 0 )
+		{
+			std::vector<double> entry;
+			startEntry( entry );
+			entry.insert( entry.end(), { 0.0, 0.0, 1.0, -1.0 } );
+			result.push_back( std::move( entry ) );
+			continue;
+		}
+		for( AkUInt32 pathIndex = 0; pathIndex < pathCount; ++pathIndex )
+		{
+			const AkDiffractionPathInfo& path = paths[pathIndex];
+			const AkUInt32 nodeCount = std::min<AkUInt32>( path.nodeCount, AkDiffractionPathInfo::kMaxNodes );
+			std::vector<double> entry;
+			entry.reserve( 12 + 4 * nodeCount );
+			startEntry( entry );
+			entry.push_back( path.diffraction );
+			entry.push_back( path.transmissionLoss );
+			entry.push_back( path.gain );
+			entry.push_back( static_cast<double>( nodeCount ) );
+			for( AkUInt32 node = 0; node < nodeCount; ++node )
+			{
+				appendPosition( entry, path.nodes[node] );
+				entry.push_back( path.portals[node].IsValid() ? 1.0 : 0.0 );
+			}
+			result.push_back( std::move( entry ) );
+		}
+	}
+	return result;
+}
+
 // Callback from Wwise to use for tracking performance of the sound engine. This is called when a timer stops. Only applicable in Profile or Debug Wwise flavors.
 void AudManager::AkPlatformProfilerPopTimer()
 {

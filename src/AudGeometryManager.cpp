@@ -610,6 +610,92 @@ void AudGeometryManager::RemoveUnusedSetsLocked()
 	}
 }
 
+std::vector<float> AudGeometryManager::GetEdgesInWwise( const Vector3& centre, float radius )
+{
+	struct Edge
+	{
+		AkVector normal;
+		bool flat = false;
+	};
+
+	std::vector<float> result;
+	std::unordered_map<uint32_t, Edge> edges;
+	CcpAutoMutex lock( m_mutex );
+	for( const auto& entry : m_instances )
+	{
+		const Instance& instance = entry.second;
+		const auto setIt = m_sets.find( instance.geometrySetId );
+		float largestScale;
+		if( !instance.inWwise || setIt == m_sets.end() || !IsUsableTransform( instance.transform, largestScale )
+			|| DistanceToBounds( instance.transform, setIt->second.mesh, largestScale, centre ) > radius )
+		{
+			continue;
+		}
+		const Mesh& mesh = setIt->second.mesh;
+
+		edges.clear();
+		for( const AkTriangle& triangle : mesh.triangles )
+		{
+			const AkVertex& a = mesh.vertices[triangle.point0];
+			const AkVertex& b = mesh.vertices[triangle.point1];
+			const AkVertex& c = mesh.vertices[triangle.point2];
+			const float ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z;
+			const float vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z;
+			AkVector normal{ uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx };
+			const float length = std::sqrt( normal.X * normal.X + normal.Y * normal.Y + normal.Z * normal.Z );
+			if( length > 0.0f )
+			{
+				normal = AkVector{ normal.X / length, normal.Y / length, normal.Z / length };
+			}
+
+			const AkVertIdx corners[3] = { triangle.point0, triangle.point1, triangle.point2 };
+			for( int side = 0; side < 3; ++side )
+			{
+				const uint32_t first = corners[side];
+				const uint32_t second = corners[( side + 1 ) % 3];
+				const uint32_t key = ( std::min( first, second ) << 16 ) | std::max( first, second );
+				const auto inserted = edges.try_emplace( key );
+				if( inserted.second )
+				{
+					inserted.first->second.normal = normal;
+				}
+				else
+				{
+					const AkVector& other = inserted.first->second.normal;
+					inserted.first->second.flat = other.X * normal.X + other.Y * normal.Y + other.Z * normal.Z > 0.9999f;
+				}
+			}
+		}
+
+		// Placed the way Wwise places an instance: scaled, turned onto its side, top and front axes, then moved.
+		const AkWorldTransform& transform = instance.sent.PositionAndOrientation;
+		const AkVector& front = transform.OrientationFront();
+		const AkVector& top = transform.OrientationTop();
+		const AkVector side{ top.Y * front.Z - top.Z * front.Y, top.Z * front.X - top.X * front.Z, top.X * front.Y - top.Y * front.X };
+		const AkVector64& position = transform.Position();
+		const AkVector& scale = instance.sent.Scale;
+		const auto place = [&]( uint32_t index )
+		{
+			const AkVertex& v = mesh.vertices[index];
+			const double x = v.X * scale.X;
+			const double y = v.Y * scale.Y;
+			const double z = v.Z * scale.Z;
+			result.push_back( static_cast<float>( position.X + side.X * x + top.X * y + front.X * z ) );
+			result.push_back( static_cast<float>( position.Y + side.Y * x + top.Y * y + front.Y * z ) );
+			result.push_back( static_cast<float>( -( position.Z + side.Z * x + top.Z * y + front.Z * z ) ) );
+		};
+		for( const auto& edge : edges )
+		{
+			if( !edge.second.flat )
+			{
+				place( edge.first >> 16 );
+				place( edge.first & 0xffff );
+			}
+		}
+	}
+	return result;
+}
+
 void AudGeometryManager::RemoveAllFromWwise()
 {
 	CcpAutoMutex lock( m_mutex );
