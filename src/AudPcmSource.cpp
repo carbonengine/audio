@@ -5,18 +5,28 @@
 
 #include <AK/SoundEngine/Common/AkWavDefs.h>
 
+#include <cstring>
 #include <limits>
 
 namespace
 {
-	constexpr int PCM_BYTES_PER_SAMPLE = 2;
+	constexpr AkUInt16 PCM_BITS_PER_SAMPLE = 16;
+	constexpr int PCM_BYTES_PER_SAMPLE = PCM_BITS_PER_SAMPLE / 8;
 
-	template<typename T>
-	void Append( std::vector<uint8_t>& out, const T& value )
+	// The bytes at the start of a PCM WEM, before the samples: the RIFF and WAVE ids, the fmt chunk
+	// describing the format, and the header of the data chunk that holds the samples.
+	// Packed with no padding, so it can be copied into the WEM byte for byte.
+#pragma pack( push, 1 )
+	struct PcmWemHeader
 	{
-		const uint8_t* bytes = reinterpret_cast<const uint8_t*>( &value );
-		out.insert( out.end(), bytes, bytes + sizeof( T ) );
-	}
+		AkChunkHeader riff;
+		AkFourcc wave;
+		AkChunkHeader fmt;
+		WemFormatExtensible format;
+		AkChunkHeader data;
+	};
+#pragma pack( pop )
+	static_assert( sizeof( PcmWemHeader ) == 3 * sizeof( AkChunkHeader ) + sizeof( AkFourcc ) + sizeof( WemFormatExtensible ), "PcmWemHeader must have no padding" );
 }
 
 std::vector<uint8_t> BuildPcmWem( const uint8_t* pcm, size_t pcmSize, int sampleRate, int channels )
@@ -38,35 +48,35 @@ std::vector<uint8_t> BuildPcmWem( const uint8_t* pcm, size_t pcmSize, int sample
 		return {};
 	}
 
-	WemFormatExtensible format = {};
-	format.wFormatTag = extensibleWavFormat;
-	format.nChannels = static_cast<AkUInt16>( channels );
-	format.nSamplesPerSec = static_cast<AkUInt32>( sampleRate );
-	format.nAvgBytesPerSec = static_cast<AkUInt32>( sampleRate * blockAlign );
-	format.nBlockAlign = static_cast<AkUInt16>( blockAlign );
-	format.wBitsPerSample = PCM_BYTES_PER_SAMPLE * 8;
-	format.cbSize = sizeof( WemFormatExtensible ) - sizeof( WaveFormatEx );
-	format.wSamplesPerBlock = 0;
-	AkChannelConfig channelConfig;
-	channelConfig.SetStandard( channels == 1 ? AK_SPEAKER_SETUP_MONO : AK_SPEAKER_SETUP_STEREO );
-	format.uChannelConfig = channelConfig.Serialize();
-
 	// RIFF size counts everything after its own header: the WAVE id, then the fmt and data chunks.
-	const size_t riffSize = sizeof( AkFourcc ) + sizeof( AkChunkHeader ) + sizeof( format ) + sizeof( AkChunkHeader ) + pcmSize;
+	const size_t riffSize = sizeof( PcmWemHeader ) - sizeof( AkChunkHeader ) + pcmSize;
 	if( riffSize > std::numeric_limits<AkUInt32>::max() - sizeof( AkChunkHeader ) )
 	{
 		CCP_LOGERR( "In-memory PCM of %zu bytes is too big for a WEM.", pcmSize );
 		return {};
 	}
 
-	std::vector<uint8_t> wem;
-	wem.reserve( sizeof( AkChunkHeader ) + riffSize );
-	Append( wem, AkChunkHeader{ RIFFChunkId, static_cast<AkUInt32>( riffSize ) } );
-	Append( wem, WAVEChunkId );
-	Append( wem, AkChunkHeader{ fmtChunkId, sizeof( format ) } );
-	Append( wem, format );
-	Append( wem, AkChunkHeader{ dataChunkId, static_cast<AkUInt32>( pcmSize ) } );
-	wem.insert( wem.end(), pcm, pcm + pcmSize );
+	PcmWemHeader header = {};
+	header.riff = { RIFFChunkId, static_cast<AkUInt32>( riffSize ) };
+	header.wave = WAVEChunkId;
+	header.fmt = { fmtChunkId, sizeof( WemFormatExtensible ) };
+	header.format.wFormatTag = extensibleWavFormat;
+	header.format.nChannels = static_cast<AkUInt16>( channels );
+	header.format.nSamplesPerSec = static_cast<AkUInt32>( sampleRate );
+	header.format.nAvgBytesPerSec = static_cast<AkUInt32>( sampleRate * blockAlign );
+	header.format.nBlockAlign = static_cast<AkUInt16>( blockAlign );
+	header.format.wBitsPerSample = PCM_BITS_PER_SAMPLE;
+	header.format.cbSize = sizeof( WemFormatExtensible ) - sizeof( WaveFormatEx );
+	header.format.wSamplesPerBlock = 0;
+	AkChannelConfig channelConfig;
+	channelConfig.SetStandard( channels == 1 ? AK_SPEAKER_SETUP_MONO : AK_SPEAKER_SETUP_STEREO );
+	header.format.uChannelConfig = channelConfig.Serialize();
+	header.data = { dataChunkId, static_cast<AkUInt32>( pcmSize ) };
+
+	// One allocation at the final size: the header, then the samples.
+	std::vector<uint8_t> wem( sizeof( header ) + pcmSize );
+	std::memcpy( wem.data(), &header, sizeof( header ) );
+	std::memcpy( wem.data() + sizeof( header ), pcm, pcmSize );
 	return wem;
 }
 

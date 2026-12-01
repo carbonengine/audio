@@ -41,7 +41,23 @@ public:
 	void Initialize( const std::string& name, const std::wstring& prefix, const Vector3& position );
 	// Send an event to be played on this game object.
 	unsigned int PostEvent( const std::wstring& name, bool bypassPrefix = false, AkUInt32 additionalFlags = 0x0000 );
-	// Send an event that plays the given 16-bit PCM samples through the External Source called sourceName.
+	/**
+	 * @brief Sends an event whose External Source plays PCM from memory.
+	 *
+	 * The PCM is copied into a WEM that the audio engine holds until the event ends, so the caller can let go of it.
+	 * Unlike PostEvent, it never plays the event later: if this game object is culled, audio is disabled or
+	 * a SoundBank the event needs is not loaded, nothing is copied or held and 0 is returned.
+	 * Played late, the audio would be out of place and its PCM would be held for an unknown time.
+	 * For the same reason, culling stops the event instead of posting it again on wake.
+	 *
+	 * @param eventName The event to send. It plays the External Source called sourceName.
+	 * @param sourceName The External Source's name in the Wwise project. Its Wwise ID is the source's cookie.
+	 * @param pcm Interleaved signed 16-bit little-endian samples, with no WAV header.
+	 * @param pcmSize Size of pcm in bytes.
+	 * @param sampleRate Samples per second per channel.
+	 * @param channels 1 for mono, 2 for stereo.
+	 * @return A Wwise playing ID if the event was sent to the audio engine. Otherwise 0.
+	 */
 	unsigned int PostEventWithPcm( const std::wstring& eventName, const std::wstring& sourceName, const uint8_t* pcm, size_t pcmSize, int sampleRate, int channels );
 	// Register a game object in Wwise.
 	virtual void RegisterWwiseObject();
