@@ -259,8 +259,13 @@ unsigned int AudGameObjResource::PostEventWithPcm( const std::wstring& eventName
 		return AK_INVALID_PLAYING_ID;
 	}
 
-	std::vector<uint8_t> wem = BuildPcmWem( pcm, pcmSize, sampleRate, channels );
-	if( wem.empty() )
+	AudPcmFormat format;
+	if( !format.Initialize( sampleRate, channels ) )
+	{
+		return AK_INVALID_PLAYING_ID;
+	}
+	AudPcmWem wem = format.BuildWem( pcm, pcmSize );
+	if( !wem.data )
 	{
 		return AK_INVALID_PLAYING_ID;
 	}

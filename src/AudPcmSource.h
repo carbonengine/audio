@@ -4,19 +4,43 @@
 
 #include <AK/SoundEngine/Common/AkCallback.h>
 #include <AK/SoundEngine/Common/AkTypes.h>
+#include <AK/SoundEngine/Common/AkWavDefs.h>
 #include <CcpMutex.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
-#include <vector>
+#include <memory>
+
+/// A WEM in memory, ready for an in-memory External Source. data is null if the WEM couldn't be built.
+struct AudPcmWem
+{
+	std::unique_ptr<uint8_t[]> data;
+	AkUInt32 size = 0;
+};
 
 /**
- * @brief Wraps interleaved 16-bit little-endian PCM in the WEM container Wwise reads for an in-memory External Source.
+ * @brief The format of interleaved 16-bit little-endian PCM, and the WEM container that an in-memory External Source reads it from.
  *
- * Mono and stereo only. Logs and returns an empty vector if the PCM can't be wrapped.
+ * Call Initialize with the sample rate and channel count first, then BuildWem for each buffer of samples in that format.
  */
-std::vector<uint8_t> BuildPcmWem( const uint8_t* pcm, size_t pcmSize, int sampleRate, int channels );
+class AudPcmFormat
+{
+public:
+	/// Sets the sample rate and channel count. Mono and stereo only.
+	/// Logs and returns false if Wwise can't play the format, and BuildWem then builds nothing.
+	bool Initialize( int sampleRate, int channels );
+	/// Wraps the samples in a WEM of this format.
+	/// Logs and returns a WEM with no data if Initialize hasn't succeeded, or pcm isn't a whole number of frames.
+	AudPcmWem BuildWem( const uint8_t* pcm, size_t pcmSize ) const;
+
+private:
+	static constexpr AkUInt16 BITS_PER_SAMPLE = 16;
+	static constexpr AkUInt16 BYTES_PER_SAMPLE = BITS_PER_SAMPLE / 8;
+
+	/// The WEM's fmt chunk, filled in by Initialize. nChannels stays 0 until Initialize succeeds.
+	WemFormatExtensible m_format = {};
+};
 
 /**
  * @brief Owns the WEMs that in-memory External Sources play from, keyed by playing ID.
@@ -33,15 +57,14 @@ public:
 
 	/// Posts the event with the WEM as its External Source, keeping the WEM if the post succeeds.
 	/// The callback gets this store as its cookie.
-	AkPlayingID PostHolding( std::vector<uint8_t>&& wem, AkUInt32 sourceCookie, AkUniqueID eventID, AkGameObjectID gameObjectID, AkUInt32 flags, AkCallbackFunc callback );
+	AkPlayingID PostHolding( AudPcmWem&& wem, AkUInt32 sourceCookie, AkUniqueID eventID, AkGameObjectID gameObjectID, AkUInt32 flags, AkCallbackFunc callback );
 	/// Frees the WEM held for a playing ID, if there is one.
 	void Release( AkPlayingID playingID );
 	/// How many WEMs are held.
 	size_t GetHeldCount();
 
 private:
-	/// Each vector owns its WEM. Moving one into the map keeps its data where Wwise reads it.
-	std::map<AkPlayingID, std::vector<uint8_t>> m_buffers;
+	std::map<AkPlayingID, std::unique_ptr<uint8_t[]>> m_buffers;
 	/// Held while posting, so an AK_EndOfEvent can't call Release before its WEM is recorded.
 	CcpMutex m_mutex;
 };

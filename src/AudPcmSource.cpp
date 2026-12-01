@@ -3,16 +3,11 @@
 #include "stdafx.h"
 #include "AudPcmSource.h"
 
-#include <AK/SoundEngine/Common/AkWavDefs.h>
-
 #include <cstring>
 #include <limits>
 
 namespace
 {
-	constexpr AkUInt16 PCM_BITS_PER_SAMPLE = 16;
-	constexpr int PCM_BYTES_PER_SAMPLE = PCM_BITS_PER_SAMPLE / 8;
-
 	// The bytes at the start of a PCM WEM, before the samples: the RIFF and WAVE ids, the fmt chunk
 	// describing the format, and the header of the data chunk that holds the samples.
 	// Packed with no padding, so it can be copied into the WEM byte for byte.
@@ -29,22 +24,45 @@ namespace
 	static_assert( sizeof( PcmWemHeader ) == 3 * sizeof( AkChunkHeader ) + sizeof( AkFourcc ) + sizeof( WemFormatExtensible ), "PcmWemHeader must have no padding" );
 }
 
-std::vector<uint8_t> BuildPcmWem( const uint8_t* pcm, size_t pcmSize, int sampleRate, int channels )
+bool AudPcmFormat::Initialize( int sampleRate, int channels )
 {
+	m_format = {};
 	if( channels != 1 && channels != 2 )
 	{
 		CCP_LOGERR( "In-memory PCM must be mono or stereo, not %d channels.", channels );
-		return {};
+		return false;
 	}
 	if( sampleRate <= 0 )
 	{
 		CCP_LOGERR( "In-memory PCM sample rate %d is not positive.", sampleRate );
+		return false;
+	}
+
+	const AkUInt16 blockAlign = static_cast<AkUInt16>( channels * BYTES_PER_SAMPLE );
+	m_format.wFormatTag = extensibleWavFormat;
+	m_format.nChannels = static_cast<AkUInt16>( channels );
+	m_format.nSamplesPerSec = static_cast<AkUInt32>( sampleRate );
+	m_format.nAvgBytesPerSec = static_cast<AkUInt32>( sampleRate ) * blockAlign;
+	m_format.nBlockAlign = blockAlign;
+	m_format.wBitsPerSample = BITS_PER_SAMPLE;
+	m_format.cbSize = sizeof( WemFormatExtensible ) - sizeof( WaveFormatEx );
+	m_format.wSamplesPerBlock = 0;
+	AkChannelConfig channelConfig;
+	channelConfig.SetStandard( channels == 1 ? AK_SPEAKER_SETUP_MONO : AK_SPEAKER_SETUP_STEREO );
+	m_format.uChannelConfig = channelConfig.Serialize();
+	return true;
+}
+
+AudPcmWem AudPcmFormat::BuildWem( const uint8_t* pcm, size_t pcmSize ) const
+{
+	if( m_format.nChannels == 0 )
+	{
+		CCP_LOGERR( "In-memory PCM was not wrapped because its format was not initialized." );
 		return {};
 	}
-	const size_t blockAlign = static_cast<size_t>( channels ) * PCM_BYTES_PER_SAMPLE;
-	if( pcm == nullptr || pcmSize == 0 || pcmSize % blockAlign != 0 )
+	if( pcm == nullptr || pcmSize == 0 || pcmSize % m_format.nBlockAlign != 0 )
 	{
-		CCP_LOGERR( "In-memory PCM of %zu bytes is not a whole number of 16-bit %d-channel frames.", pcmSize, channels );
+		CCP_LOGERR( "In-memory PCM of %zu bytes is not a whole number of 16-bit %d-channel frames.", pcmSize, m_format.nChannels );
 		return {};
 	}
 
@@ -60,23 +78,15 @@ std::vector<uint8_t> BuildPcmWem( const uint8_t* pcm, size_t pcmSize, int sample
 	header.riff = { RIFFChunkId, static_cast<AkUInt32>( riffSize ) };
 	header.wave = WAVEChunkId;
 	header.fmt = { fmtChunkId, sizeof( WemFormatExtensible ) };
-	header.format.wFormatTag = extensibleWavFormat;
-	header.format.nChannels = static_cast<AkUInt16>( channels );
-	header.format.nSamplesPerSec = static_cast<AkUInt32>( sampleRate );
-	header.format.nAvgBytesPerSec = static_cast<AkUInt32>( sampleRate * blockAlign );
-	header.format.nBlockAlign = static_cast<AkUInt16>( blockAlign );
-	header.format.wBitsPerSample = PCM_BITS_PER_SAMPLE;
-	header.format.cbSize = sizeof( WemFormatExtensible ) - sizeof( WaveFormatEx );
-	header.format.wSamplesPerBlock = 0;
-	AkChannelConfig channelConfig;
-	channelConfig.SetStandard( channels == 1 ? AK_SPEAKER_SETUP_MONO : AK_SPEAKER_SETUP_STEREO );
-	header.format.uChannelConfig = channelConfig.Serialize();
+	header.format = m_format;
 	header.data = { dataChunkId, static_cast<AkUInt32>( pcmSize ) };
 
 	// One allocation at the final size: the header, then the samples.
-	std::vector<uint8_t> wem( sizeof( header ) + pcmSize );
-	std::memcpy( wem.data(), &header, sizeof( header ) );
-	std::memcpy( wem.data() + sizeof( header ), pcm, pcmSize );
+	AudPcmWem wem;
+	wem.size = static_cast<AkUInt32>( sizeof( header ) + pcmSize );
+	wem.data = std::make_unique<uint8_t[]>( wem.size );
+	std::memcpy( wem.data.get(), &header, sizeof( header ) );
+	std::memcpy( wem.data.get() + sizeof( header ), pcm, pcmSize );
 	return wem;
 }
 
@@ -84,22 +94,21 @@ AudPcmSourceBuffers::AudPcmSourceBuffers() : m_mutex( "AudPcmSourceBuffers", "m_
 {
 }
 
-AkPlayingID AudPcmSourceBuffers::PostHolding( std::vector<uint8_t>&& wem, AkUInt32 sourceCookie, AkUniqueID eventID, AkGameObjectID gameObjectID, AkUInt32 flags, AkCallbackFunc callback )
+AkPlayingID AudPcmSourceBuffers::PostHolding( AudPcmWem&& wem, AkUInt32 sourceCookie, AkUniqueID eventID, AkGameObjectID gameObjectID, AkUInt32 flags, AkCallbackFunc callback )
 {
 	CcpAutoMutex lock( m_mutex );
-	// Moving the vector into the map keeps its data where this source points.
-	AkExternalSourceInfo source( wem.data(), static_cast<AkUInt32>( wem.size() ), sourceCookie, AKCODECID_PCM );
+	AkExternalSourceInfo source( wem.data.get(), wem.size, sourceCookie, AKCODECID_PCM );
 	const AkPlayingID playingID = AK::SoundEngine::PostEvent( eventID, gameObjectID, flags, callback, this, 1, &source );
 	if( playingID != AK_INVALID_PLAYING_ID )
 	{
-		m_buffers.emplace( playingID, std::move( wem ) );
+		m_buffers.emplace( playingID, std::move( wem.data ) );
 	}
 	return playingID;
 }
 
 void AudPcmSourceBuffers::Release( AkPlayingID playingID )
 {
-	std::vector<uint8_t> released;
+	std::unique_ptr<uint8_t[]> released;
 	{
 		CcpAutoMutex lock( m_mutex );
 		auto it = m_buffers.find( playingID );
