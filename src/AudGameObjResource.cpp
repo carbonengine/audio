@@ -5,6 +5,7 @@
 
 #include "AudManager.h"
 #include "AudStaticDataRepository.h"
+#include "AudWorldFrame.h"
 #include "Vector3.h"
 #include "Utilities.h"
 #include "SoundPrioritization.h"
@@ -29,9 +30,9 @@ AudGameObjResource::AudGameObjResource( IRoot* lockobj ) : PARENTLOCK( m_paramet
 														 m_scalingFactor( 1.0 ),
 														 m_position( WWISE_INIT_POSITION ), 
 														 m_parentOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ),
-														 m_effectiveOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ),
+														 m_effectiveOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ), m_placedOffsetGeneration( 0 ),
 														 m_authoredRotation( 0.0f, 0.0f, 0.0f, 1.0f ),
-														 m_mutex( "AudGameObjResource", "m_mutex" ),
+														 m_mutex( "AudGameObjResource", "m_mutex" ), m_placementMutex( "AudGameObjResource", "m_placementMutex" ),
 														 m_gameObjRegistered( false ),
 														 m_culled( true ),
 														 m_isVisible(false),
@@ -68,9 +69,9 @@ AudGameObjResource::AudGameObjResource( AkGameObjectID gameObjID, IRoot* lockobj
 																				   m_scalingFactor( 1.0 ),
 																				   m_position( WWISE_INIT_POSITION ), 
 																				   m_parentOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ),
-																				   m_effectiveOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ),
+																				   m_effectiveOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ), m_placedOffsetGeneration( 0 ),
 																				   m_authoredRotation( 0.0f, 0.0f, 0.0f, 1.0f ),
-														 						   m_mutex( "AudGameObjResource", "m_mutex" ),
+														 						   m_mutex( "AudGameObjResource", "m_mutex" ), m_placementMutex( "AudGameObjResource", "m_placementMutex" ),
 																				   m_gameObjRegistered( false ),
 														 						   m_culled( true ),
 														 						   m_isVisible(false),
@@ -129,6 +130,81 @@ void AudGameObjResource::RegisterWwiseObject()
 		}
 		m_gameObjRegistered = true;
 	}
+}
+
+void AudGameObjResource::StorePlacement( const Orientation& orientation, const Vector3& position )
+{
+	CcpAutoMutex lock( m_placementMutex );
+	m_position = position;
+	m_effectiveOrientation = orientation;
+}
+
+void AudGameObjResource::ReadPlacement( Orientation& orientation, Vector3& position ) const
+{
+	CcpAutoMutex lock( m_placementMutex );
+	orientation = m_effectiveOrientation;
+	position = m_position;
+}
+
+void AudGameObjResource::ResendPlacement()
+{
+	Orientation orientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) );
+	Vector3 position;
+	ReadPlacement( orientation, position );
+
+	// One that was never placed stays where Wwise keeps it, far from anything it would be heard at.
+	if( g_audioManager == nullptr || g_audioManager->GetState() != AudioState::Enabled || !m_gameObjRegistered
+		|| !IsUsableWorldPosition( position ) )
+	{
+		return;
+	}
+
+	SendPlacementToWwise( orientation.front, orientation.top, position );
+}
+
+bool AudGameObjResource::TakeStalePlacement( const AudWorldFrame::Offset& offset, AkSoundPosition& placement )
+{
+	if( m_placedOffsetGeneration.load( std::memory_order_relaxed ) == offset.generation
+		|| g_audioManager == nullptr || g_audioManager->GetState() != AudioState::Enabled || !m_gameObjRegistered )
+	{
+		return false;
+	}
+
+	// Copied in one piece: another thread may be placing the object right now.
+	Orientation orientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) );
+	Vector3 position;
+	ReadPlacement( orientation, position );
+	if( !IsUsableWorldPosition( position ) )
+	{
+		return false;
+	}
+
+	placement = ToWwisePlacement( orientation.front, orientation.top, position, offset.sceneToWwise );
+	m_placedOffsetGeneration.store( offset.generation, std::memory_order_relaxed );
+	return true;
+}
+
+AkSoundPosition AudGameObjResource::ToWwisePlacement( const Vector3& front, const Vector3& top, const Vector3& position, const AkVector64& sceneToWwise ) const
+{
+	AkSoundPosition rh;
+	rh.Set( Ak3DVector64( position.x + sceneToWwise.X, position.y + sceneToWwise.Y, position.z + sceneToWwise.Z ), MakeAkVector( front ), MakeAkVector( top ) );
+
+	// all vectors come in RH, but WWISE is LH, so convert
+	AkSoundPosition lh;
+	ConvertPlacementToWwise( lh, rh );
+	return lh;
+}
+
+void AudGameObjResource::SendPlacementToWwise( const Vector3& front, const Vector3& top, const Vector3& position )
+{
+	const AudWorldFrame::Offset offset = AudWorldFrame::Get().GetOffset();
+	AK::SoundEngine::SetPosition( m_ID, ToWwisePlacement( front, top, position, offset.sceneToWwise ) );
+	m_placedOffsetGeneration.store( offset.generation, std::memory_order_relaxed );
+}
+
+void AudGameObjResource::ConvertPlacementToWwise( AkSoundPosition& lh, const AkSoundPosition& rh ) const
+{
+	RH2LH::convertEmitter( &lh, &rh );
 }
 
 void AudGameObjResource::UnregisterWwiseObject()
@@ -489,19 +565,11 @@ int AudGameObjResource::ApplyEffectivePlacement( const Vector3& front, const Vec
 	// https://www.audiokinetic.com/library/edge/?source=SDK&id=struct_ak_transform_a3bc42dc5b00b880229c08a8ebd0db72a.html
 	const Orientation corrected = Orthonormalize( front, top );
 
-	m_position = position;
-	m_effectiveOrientation = corrected;
+	StorePlacement( corrected, position );
 
 	if( g_audioManager != nullptr && g_audioManager->GetState() == AudioState::Enabled && m_gameObjRegistered )
 	{
-		AkSoundPosition tmp;
-		tmp.Set( MakeAkVector( position ), MakeAkVector( corrected.front ), MakeAkVector( corrected.top ) );
-
-		// all vectors come in RH, but WWISE is LH, so convert
-		AkSoundPosition soundPosLH;
-		RH2LH::convertEmitter( &soundPosLH, &tmp );
-
-		AK::SoundEngine::SetPosition( m_ID, soundPosLH );
+		SendPlacementToWwise( corrected.front, corrected.top, position );
 		g_audioManager->GetRoomManager().UpdateGameObjectPosition( m_ID, position );
 	}
 	return AK_Success;
@@ -585,7 +653,10 @@ void AudGameObjResource::Initialize( const std::string& name, const std::wstring
 {
 	m_name = name;
 	m_eventPrefix = prefix;
-	m_position = position;
+	{
+		CcpAutoMutex lock( m_placementMutex );
+		m_position = position;
+	}
 	Initialize();
 }
 

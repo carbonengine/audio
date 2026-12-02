@@ -8,12 +8,14 @@
 #include "stdafx.h"
 #include "AudGeometryManager.h"
 
+#include "AudWorldFrame.h"
 #include "SpatialAudioSettings.h"
 #include "Utilities.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 static CcpLogChannel_t s_ch = CCP_LOG_DEFINE_CHANNEL( "AudGeometry" );
 
@@ -35,6 +37,13 @@ namespace
 	/// instances at the edge of the limits don't flip in and out.
 	constexpr float KEEP_DISTANCE = 1.1f;
 	constexpr float KEEP_RANK = 0.9f;
+
+	bool SameRotationAndScale( const Matrix& a, const Matrix& b )
+	{
+		return a._11 == b._11 && a._12 == b._12 && a._13 == b._13
+			&& a._21 == b._21 && a._22 == b._22 && a._23 == b._23
+			&& a._31 == b._31 && a._32 == b._32 && a._33 == b._33;
+	}
 
 	struct PositionHash
 	{
@@ -92,16 +101,21 @@ namespace
 		return std::max( 0.0f, std::sqrt( x * x + y * y + z * z ) - mesh.radius * largestScale );
 	}
 
-	AkGeometryInstanceParams MakeInstanceParams( uint64_t geometrySetId, const Matrix& worldTransform, bool solid, bool portalSubtraction )
+	/// Furthest the mesh reaches from the instance's origin, so how far a point on it moves when the instance turns by one radian.
+	float Extent( const AudGeometryManager::Mesh& mesh, float largestScale )
 	{
-		AkTransform transform;
-		RH2LH::convertTransform( worldTransform, transform );
+		const float* c = mesh.center;
+		return ( std::sqrt( c[0] * c[0] + c[1] * c[1] + c[2] * c[2] ) + mesh.radius ) * largestScale;
+	}
 
+	/// sceneRelative placed in Wwise's frame by adding sceneToWwise.
+	AkGeometryInstanceParams MakeInstanceParams( uint64_t geometrySetId, const Matrix& sceneRelative, const AkVector64& sceneToWwise, bool solid, bool portalSubtraction )
+	{
 		AkGeometryInstanceParams params;
-		params.PositionAndOrientation = transform;
-		params.Scale = RH2LH::extractScale( worldTransform );
+		params.PositionAndOrientation = RH2LH::convertTransform( sceneRelative, sceneToWwise );
+		params.Scale = RH2LH::extractScale( sceneRelative );
 		// A rotation can't mirror, so one scale axis carries the flip.
-		if( Determinant( worldTransform ) < 0.0f )
+		if( Determinant( sceneRelative ) < 0.0f )
 		{
 			params.Scale.X = -params.Scale.X;
 		}
@@ -112,30 +126,28 @@ namespace
 		return params;
 	}
 
-	bool NearlyEqual( const AkVector& a, const AkVector& b, float epsilon )
+	/**
+	 * @brief How far any point of the mesh placed by a is from where b puts it.
+	 *
+	 * @param extent Furthest the mesh reaches from the instance's origin, to turn rotation and scale into distance.
+	 * @return Infinity when they differ in something only sending again changes.
+	 */
+	double Mismatch( const AkGeometryInstanceParams& a, const AkGeometryInstanceParams& b, float extent )
 	{
-		return std::fabs( a.X - b.X ) <= epsilon && std::fabs( a.Y - b.Y ) <= epsilon && std::fabs( a.Z - b.Z ) <= epsilon;
-	}
+		if( a.GeometrySetID != b.GeometrySetID || a.IsSolid != b.IsSolid || a.BypassPortalSubtraction != b.BypassPortalSubtraction
+			|| ( a.Scale.X < 0.0f ) != ( b.Scale.X < 0.0f ) )
+		{
+			return std::numeric_limits<double>::infinity();
+		}
 
-	bool SameInstanceParams( const AkGeometryInstanceParams& a, const AkGeometryInstanceParams& b )
-	{
-		constexpr AkReal64 positionEpsilon = 1e-3;
-		constexpr float orientationEpsilon = 1e-4f;
-		constexpr float scaleEpsilon = 1e-4f;
-
-		const AkVector64 pa = a.PositionAndOrientation.Position();
-		const AkVector64 pb = b.PositionAndOrientation.Position();
-		const float scaleTolerance = scaleEpsilon * std::max( { 1.0f, std::fabs( a.Scale.X ), std::fabs( a.Scale.Y ), std::fabs( a.Scale.Z ) } );
-
-		return a.GeometrySetID == b.GeometrySetID
-			&& a.IsSolid == b.IsSolid
-			&& a.BypassPortalSubtraction == b.BypassPortalSubtraction
-			&& std::fabs( pa.X - pb.X ) <= positionEpsilon
-			&& std::fabs( pa.Y - pb.Y ) <= positionEpsilon
-			&& std::fabs( pa.Z - pb.Z ) <= positionEpsilon
-			&& NearlyEqual( a.PositionAndOrientation.OrientationFront(), b.PositionAndOrientation.OrientationFront(), orientationEpsilon )
-			&& NearlyEqual( a.PositionAndOrientation.OrientationTop(), b.PositionAndOrientation.OrientationTop(), orientationEpsilon )
-			&& NearlyEqual( a.Scale, b.Scale, scaleTolerance );
+		const double moved = ( Ak3DVector64( a.PositionAndOrientation.Position() ) - Ak3DVector64( b.PositionAndOrientation.Position() ) ).Length();
+		// For a small turn the chord between the axes is the angle.
+		const auto chord = []( const AkVector& x, const AkVector& y ) { return ( Ak3DVector32( x ) - Ak3DVector32( y ) ).Length(); };
+		const double turned = std::max( chord( a.PositionAndOrientation.OrientationFront(), b.PositionAndOrientation.OrientationFront() ),
+			chord( a.PositionAndOrientation.OrientationTop(), b.PositionAndOrientation.OrientationTop() ) );
+		const auto relative = []( float x, float y ) { return std::fabs( x - y ) / std::max( std::fabs( y ), 1.0e-6f ); };
+		const double scaled = std::max( { relative( a.Scale.X, b.Scale.X ), relative( a.Scale.Y, b.Scale.Y ), relative( a.Scale.Z, b.Scale.Z ) } );
+		return moved + ( turned + scaled ) * extent;
 	}
 }
 
@@ -145,7 +157,9 @@ AudGeometryManager::AudGeometryManager() :
 	m_enableDiffractionOnBoundaryEdges( false ),
 	m_solid( false ),
 	m_portalSubtraction( false ),
+	m_placedOffsetGeneration( 0 ),
 	m_statsDirty( false ),
+	m_instanceSends( 0 ),
 	m_setsInWwise( 0 ),
 	m_instancesInWwise( 0 ),
 	m_trianglesInWwise( 0 ),
@@ -311,8 +325,10 @@ void AudGeometryManager::SetGeometryTransform( uint64_t instanceId, const Matrix
 		return;
 	}
 
+	// The scene origin follows the player, so this changes whenever the player moves. Update() works out
+	// whether the instance moved in the world.
 	Instance& instance = it->second;
-	if( instance.transform != worldTransform )
+	if( std::memcmp( &instance.transform, &worldTransform, sizeof( Matrix ) ) != 0 )
 	{
 		instance.transform = worldTransform;
 		instance.dirty = true;
@@ -423,9 +439,11 @@ void AudGeometryManager::SelectInstancesLocked( const SpatialAudioSettings& sett
 		}
 
 		const Mesh& mesh = setIt->second.mesh;
+		instance.extent = Extent( mesh, largestScale );
 		float distance = 0.0f;
 		if( listenerPosition )
 		{
+			// Both are relative to the scene origin, which is as precise as it gets near the player.
 			distance = DistanceToBounds( instance.transform, mesh, largestScale, *listenerPosition );
 			if( maxDistance > 0.0f && distance > maxDistance * ( instance.inWwise ? KEEP_DISTANCE : 1.0f ) )
 			{
@@ -515,6 +533,12 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 	m_solid = settings.GetGeometrySolid();
 	m_portalSubtraction = settings.GetGeometryPortalSubtraction();
 
+	// An instance trinity didn't hand over moved along with the scene origin, so every instance is looked at
+	// when the offset changes. Everything in Wwise goes again when the Wwise origin jumps.
+	const AudWorldFrame::Offset offset = AudWorldFrame::Get().GetOffset();
+	const bool offsetChanged = offset.generation != m_placedOffsetGeneration;
+	m_placedOffsetGeneration = offset.generation;
+
 	SelectInstancesLocked( settings, listenerPosition );
 
 	const auto removeFromWwise = [&]( uint64_t instanceId, Instance& instance )
@@ -537,9 +561,18 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 			continue;
 		}
 
-		const bool dirty = instance.dirty || instanceSettingsChanged;
+		if( instance.inWwise && !instance.dirty && !offsetChanged && !instanceSettingsChanged )
+		{
+			continue;
+		}
 		instance.dirty = false;
-		if( instance.inWwise && !dirty )
+
+		// Wwise has it if it is within float noise of where it was sent. An instance that holds still in the world
+		// only shifts with the offset, which takes a few additions to rule out.
+		const double still = AudWorldFrame::StillDistance( instance.transform );
+		if( instance.inWwise && !instanceSettingsChanged && SameRotationAndScale( instance.transform, instance.sentTransform )
+			&& ( Ak3DVector64( RH2LH::convertPosition( instance.transform, offset.sceneToWwise ) )
+				- Ak3DVector64( instance.sent.PositionAndOrientation.Position() ) ).Length() <= still )
 		{
 			continue;
 		}
@@ -550,13 +583,20 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 			continue;
 		}
 
-		const AkGeometryInstanceParams params = MakeInstanceParams( instance.geometrySetId, instance.transform, m_solid, m_portalSubtraction );
-		if( instance.inWwise && SameInstanceParams( params, instance.sent ) )
+		const AkGeometryInstanceParams params = MakeInstanceParams( instance.geometrySetId, instance.transform, offset.sceneToWwise, m_solid, m_portalSubtraction );
+		if( instance.inWwise || instance.rejected )
 		{
-			continue;
+			// Wwise has it, or refused it as it is.
+			if( Mismatch( params, instance.sent, instance.extent ) <= still )
+			{
+				continue;
+			}
 		}
 
 		const AKRESULT result = AK::SpatialAudio::SetGeometryInstance( entry.first, params );
+		++m_instanceSends;
+		instance.sent = params;
+		instance.sentTransform = instance.transform;
 		if( result != AK_Success )
 		{
 			if( !instance.rejected )
@@ -571,7 +611,6 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 		}
 
 		instance.rejected = false;
-		instance.sent = params;
 		if( !instance.inWwise )
 		{
 			instance.inWwise = true;
