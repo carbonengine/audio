@@ -569,8 +569,6 @@ uint64_t AudManager::GetWorldRebases() const
 
 void AudManager::FollowWorldFrame()
 {
-	// Game objects are placed relative to the scene origin. Trinity places most of them after it moves the scene
-	// origin, but one placed once, or the listener placed before it, still has the old offset in Wwise.
 	const AudWorldFrame::Offset offset = AudWorldFrame::Get().GetOffset();
 	if( offset.generation == m_placedOffsetGeneration )
 	{
@@ -591,8 +589,6 @@ void AudManager::FollowWorldFrame()
 		}
 	}
 
-	// Outside the lock: Wwise blocks while its command queue is full, and end-of-event callbacks on the audio
-	// thread take the lock.
 	for( const auto& stale : m_stalePlacements )
 	{
 		AK::SoundEngine::SetPosition( stale.first, stale.second );

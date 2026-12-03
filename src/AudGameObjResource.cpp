@@ -152,7 +152,6 @@ void AudGameObjResource::ResendPlacement()
 	Vector3 position;
 	ReadPlacement( orientation, position );
 
-	// One that was never placed stays where Wwise keeps it, far from anything it would be heard at.
 	if( g_audioManager == nullptr || g_audioManager->GetState() != AudioState::Enabled || !m_gameObjRegistered
 		|| !IsUsableWorldPosition( position ) )
 	{
@@ -170,7 +169,6 @@ bool AudGameObjResource::TakeStalePlacement( const AudWorldFrame::Offset& offset
 		return false;
 	}
 
-	// Copied in one piece: another thread may be placing the object right now.
 	Orientation orientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) );
 	Vector3 position;
 	ReadPlacement( orientation, position );

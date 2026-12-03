@@ -44,7 +44,6 @@ void AudWorldFrame::SetSceneOrigin( const AkVector64& origin, uint64_t source )
 
 	if( m_hasOwner && source != m_owner && ++m_otherCalls < TAKEOVER_CALLS )
 	{
-		// The owner is still calling, or only just stopped.
 		return;
 	}
 	m_owner = source;
@@ -53,14 +52,12 @@ void AudWorldFrame::SetSceneOrigin( const AkVector64& origin, uint64_t source )
 
 	if( !m_hasSceneOrigin )
 	{
-		// Wwise has had positions relative to the scene origin so far, the same as measuring from it.
 		m_sceneOrigin = origin;
 		m_wwiseOrigin = origin;
 		m_hasSceneOrigin = true;
 		return;
 	}
 
-	// An unchanged origin is still checked, so the Wwise origin catches up once a warp ends.
 	const Ak3DVector64 offsetBefore = Ak3DVector64( m_sceneOrigin ) - Ak3DVector64( m_wwiseOrigin );
 	const bool inTransit = ( Ak3DVector64( origin ) - Ak3DVector64( m_sceneOrigin ) ).Length() > TRANSIT_STEP;
 	m_sceneOrigin = origin;
@@ -108,6 +105,5 @@ double AudWorldFrame::GetRebaseDistance() const
 void AudWorldFrame::SetRebaseDistance( double distance )
 {
 	CcpAutoMutex lock( m_mutex );
-	// Infinity never rebases.
 	m_rebaseDistance = std::isnan( distance ) ? DEFAULT_REBASE_DISTANCE : std::max( 0.0, distance );
 }

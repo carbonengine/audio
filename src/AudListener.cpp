@@ -39,7 +39,6 @@ void AudListener::RegisterWwiseObject()
 
 			m_gameObjRegistered = true;
 			RegisterWithSpatialAudio();
-			// Wwise puts a new game object at its origin, which is only the player while the offset is zero.
 			ResendPlacement();
 		}
 	}
@@ -62,7 +61,6 @@ int AudListener::SetPlacementFromParent( const Vector3& front, const Vector3& to
 {
 	if( g_audioManager != nullptr && g_audioManager->GetState() != AudioState::Uninitialized )
 	{
-		// Kept so the listener can be sent again when the scene-to-Wwise offset moves.
 		const Orientation corrected = Orthonormalize( front, top );
 		StorePlacement( corrected, position );
 		if( m_gameObjRegistered )

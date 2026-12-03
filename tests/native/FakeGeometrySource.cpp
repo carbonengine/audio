@@ -28,7 +28,6 @@ public:
 		return m_geometry.p != nullptr && m_world.p != nullptr;
 	}
 
-	// Where trinity's scene origin is, which follows the player. The positions handed over after it are relative to it.
 	void SetSceneOrigin( double x, double y, double z )
 	{
 		if( m_world )

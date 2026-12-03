@@ -58,20 +58,17 @@ namespace
 	constexpr float MIN_ADJACENT_ROOM_BLEED = 1e-3f;
 	/// Unit box Z where a portal looks up its rooms, a quarter of its depth past each face.
 	constexpr float PORTAL_ROOM_LOOKUP_Z = 0.75f;
-	/// Trinity pushes a box once it moved 1 cm on an axis relative to the scene origin, so between pushes a box that
-	/// holds still in the world can look up to the diagonal of that off either way. Twice it, rounded up.
 	constexpr double BOX_PUSH_SLACK = 0.04;
 
-	/// The shortest move of a room or portal box that counts, in Wwise's frame.
 	double BoxStillDistance( const Matrix& sceneBox )
 	{
 		return std::max( AudWorldFrame::StillDistance( sceneBox ), BOX_PUSH_SLACK );
 	}
 
 	/**
-	 * @brief Compares positions in Wwise's frame.
+	 * @brief Compares positions with the given tolerance.
 	 *
-	 * @param still The shortest move that counts, see BoxStillDistance().
+	 * @return True when every axis is within the tolerance.
 	 */
 	bool PositionsNearlyEqual( const AkVector64& a, const AkVector64& b, AkReal64 still )
 	{
@@ -127,11 +124,6 @@ namespace
 			&& a.bEnabled == b.bEnabled;
 	}
 
-	/**
-	 * @brief Compares every parameter SetGeometryInstance uses.
-	 *
-	 * @return True when SetGeometryInstance would not change anything.
-	 */
 	bool InstanceParamsEqual( const AkGeometryInstanceParams& a, const AkGeometryInstanceParams& b, AkReal64 still )
 	{
 		return PositionsNearlyEqual( a.PositionAndOrientation.Position(), b.PositionAndOrientation.Position(), still )
@@ -241,7 +233,6 @@ void AudRoomManager::Update()
 	const AudWorldFrame::Offset offset = AudWorldFrame::Get().GetOffset();
 	if( offset.generation != m_placedOffsetGeneration )
 	{
-		// A room trinity didn't push moved along with the scene origin, and every room moves when the Wwise origin jumps.
 		m_placedOffsetGeneration = offset.generation;
 		for( auto& entry : m_rooms )
 		{
@@ -493,14 +484,11 @@ bool AudRoomManager::PlaceRoomLocked( AudRoom& room, const Matrix& sceneBox, con
 	instanceParams.BypassPortalSubtraction = false;
 	instanceParams.IsSolid = false;
 
-	// Trinity pushes the box whenever the scene origin moves. Wwise re-indexes the room and its portals for every
-	// SetGeometryInstance, so it only gets one when the box moved in the world.
 	const AkReal64 still = BoxStillDistance( sceneBox );
 	if( room.m_sentToWwise && InstanceParamsEqual( instanceParams, room.m_sentInstanceParams, still ) )
 	{
 		return true;
 	}
-	// A box Wwise refused is not sent or reported again until it changes.
 	if( room.m_instanceRefused && InstanceParamsEqual( instanceParams, room.m_refusedInstanceParams, still ) )
 	{
 		return false;

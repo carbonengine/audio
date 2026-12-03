@@ -101,14 +101,12 @@ namespace
 		return std::max( 0.0f, std::sqrt( x * x + y * y + z * z ) - mesh.radius * largestScale );
 	}
 
-	/// Furthest the mesh reaches from the instance's origin, so how far a point on it moves when the instance turns by one radian.
 	float Extent( const AudGeometryManager::Mesh& mesh, float largestScale )
 	{
 		const float* c = mesh.center;
 		return ( std::sqrt( c[0] * c[0] + c[1] * c[1] + c[2] * c[2] ) + mesh.radius ) * largestScale;
 	}
 
-	/// sceneRelative placed in Wwise's frame by adding sceneToWwise.
 	AkGeometryInstanceParams MakeInstanceParams( uint64_t geometrySetId, const Matrix& sceneRelative, const AkVector64& sceneToWwise, bool solid, bool portalSubtraction )
 	{
 		AkGeometryInstanceParams params;
@@ -126,12 +124,6 @@ namespace
 		return params;
 	}
 
-	/**
-	 * @brief How far any point of the mesh placed by a is from where b puts it.
-	 *
-	 * @param extent Furthest the mesh reaches from the instance's origin, to turn rotation and scale into distance.
-	 * @return Infinity when they differ in something only sending again changes.
-	 */
 	double Mismatch( const AkGeometryInstanceParams& a, const AkGeometryInstanceParams& b, float extent )
 	{
 		if( a.GeometrySetID != b.GeometrySetID || a.IsSolid != b.IsSolid || a.BypassPortalSubtraction != b.BypassPortalSubtraction
@@ -141,7 +133,6 @@ namespace
 		}
 
 		const double moved = ( Ak3DVector64( a.PositionAndOrientation.Position() ) - Ak3DVector64( b.PositionAndOrientation.Position() ) ).Length();
-		// For a small turn the chord between the axes is the angle.
 		const auto chord = []( const AkVector& x, const AkVector& y ) { return ( Ak3DVector32( x ) - Ak3DVector32( y ) ).Length(); };
 		const double turned = std::max( chord( a.PositionAndOrientation.OrientationFront(), b.PositionAndOrientation.OrientationFront() ),
 			chord( a.PositionAndOrientation.OrientationTop(), b.PositionAndOrientation.OrientationTop() ) );
@@ -325,8 +316,6 @@ void AudGeometryManager::SetGeometryTransform( uint64_t instanceId, const Matrix
 		return;
 	}
 
-	// The scene origin follows the player, so this changes whenever the player moves. Update() works out
-	// whether the instance moved in the world.
 	Instance& instance = it->second;
 	if( std::memcmp( &instance.transform, &worldTransform, sizeof( Matrix ) ) != 0 )
 	{
@@ -443,7 +432,6 @@ void AudGeometryManager::SelectInstancesLocked( const SpatialAudioSettings& sett
 		float distance = 0.0f;
 		if( listenerPosition )
 		{
-			// Both are relative to the scene origin, which is as precise as it gets near the player.
 			distance = DistanceToBounds( instance.transform, mesh, largestScale, *listenerPosition );
 			if( maxDistance > 0.0f && distance > maxDistance * ( instance.inWwise ? KEEP_DISTANCE : 1.0f ) )
 			{
@@ -533,8 +521,6 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 	m_solid = settings.GetGeometrySolid();
 	m_portalSubtraction = settings.GetGeometryPortalSubtraction();
 
-	// An instance trinity didn't hand over moved along with the scene origin, so every instance is looked at
-	// when the offset changes. Everything in Wwise goes again when the Wwise origin jumps.
 	const AudWorldFrame::Offset offset = AudWorldFrame::Get().GetOffset();
 	const bool offsetChanged = offset.generation != m_placedOffsetGeneration;
 	m_placedOffsetGeneration = offset.generation;
@@ -567,8 +553,6 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 		}
 		instance.dirty = false;
 
-		// Wwise has it if it is within float noise of where it was sent. An instance that holds still in the world
-		// only shifts with the offset, which takes a few additions to rule out.
 		const double still = AudWorldFrame::StillDistance( instance.transform );
 		if( instance.inWwise && !instanceSettingsChanged && SameRotationAndScale( instance.transform, instance.sentTransform )
 			&& ( Ak3DVector64( RH2LH::convertPosition( instance.transform, offset.sceneToWwise ) )
@@ -586,7 +570,6 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 		const AkGeometryInstanceParams params = MakeInstanceParams( instance.geometrySetId, instance.transform, offset.sceneToWwise, m_solid, m_portalSubtraction );
 		if( instance.inWwise || instance.rejected )
 		{
-			// Wwise has it, or refused it as it is.
 			if( Mismatch( params, instance.sent, instance.extent ) <= still )
 			{
 				continue;

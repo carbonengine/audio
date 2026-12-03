@@ -311,7 +311,6 @@ private:
 	bool m_outdoorConfigured;
 	/// Set when rooms changed, so Update() assigns game objects again.
 	bool m_assignmentsDirty;
-	/// The AudWorldFrame offset the rooms in Wwise were last placed with.
 	uint64_t m_placedOffsetGeneration;
 	/// Number of rooms in Wwise, read without the lock.
 	std::atomic<size_t> m_roomsInWwise;

@@ -11,11 +11,6 @@
 
 #include <cstdint>
 
-/**
- * @brief The object trinity creates to tell audio where its scene origin is.
- *
- * Trinity creates one for each scene. AudWorldFrame keeps the origin and lets one scene at a time set it.
- */
 BLUE_CLASS( AudWorld ) :
 	public ITr2AudWorld
 {
@@ -25,10 +20,10 @@ public:
 
 	EXPOSE_TO_BLUE();
 
+	/// @brief Passes the scene origin of this scene to AudWorldFrame.
 	void SetSceneOrigin( double x, double y, double z ) override;
 
 private:
-	/// Tells this scene apart from the others for AudWorldFrame.
 	const uint64_t m_source;
 };
 

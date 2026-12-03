@@ -44,10 +44,10 @@ public:
 	unsigned int PostEvent( const std::wstring& name, bool bypassPrefix = false, AkUInt32 additionalFlags = 0x0000 );
 	// Register a game object in Wwise.
 	virtual void RegisterWwiseObject();
-	// Send the last placement to Wwise again, if it has one.
+	/// @brief Sends the last placement to Wwise again, if it has one.
 	void ResendPlacement();
-	// When the last placement went to Wwise with an older scene-to-Wwise offset, fills placement with it in the
-	// current one and returns true. The caller sends it, so it can do so outside its locks.
+	/// @brief Fills placement with the last placement in the current offset, when it was sent with an older one.
+	/// @return True when placement was filled.
 	bool TakeStalePlacement( const AudWorldFrame::Offset& offset, AkSoundPosition& placement );
 	// Unregister a game object in Wwise.
 	void UnregisterWwiseObject();
@@ -153,14 +153,15 @@ protected:
 	AudGameObjResource( AkGameObjectID gameObjID, IRoot* lockobj = NULL );
 	// Records a new parent orientation, resolves it against any authored rotation, and applies the result.
 	virtual int SetPlacementFromParent( const Vector3& front, const Vector3& top, const Vector3& position );
-	// Keeps a placement for sending again, and reads the one kept.
+	/// @brief Keeps a placement for sending again.
 	void StorePlacement( const Orientation& orientation, const Vector3& position );
+	/// @brief Reads the placement kept.
 	void ReadPlacement( Orientation& orientation, Vector3& position ) const;
-	// Sends a scene-relative placement to Wwise, moved into Wwise's frame. front and top must be orthonormal.
+	/// @brief Sends a scene-relative placement to Wwise in Wwise's frame.
 	void SendPlacementToWwise( const Vector3& front, const Vector3& top, const Vector3& position );
-	// A scene-relative placement moved into Wwise's frame and made left-handed.
+	/// @brief Converts a scene-relative placement to Wwise's frame.
 	AkSoundPosition ToWwisePlacement( const Vector3& front, const Vector3& top, const Vector3& position, const AkVector64& sceneToWwise ) const;
-	// Converts a right-handed placement to Wwise's left-handed one.
+	/// @brief Converts a right-handed placement to Wwise's left-handed one.
 	virtual void ConvertPlacementToWwise( AkSoundPosition& lh, const AkSoundPosition& rh ) const;
 	// Prepend an event prefix if one exists on the given event.
 	std::wstring PrepareEvent( const std::wstring& event, bool bypassPrefix );
@@ -192,7 +193,6 @@ protected:
 	BlueWeakRef<IRoot> m_parentBall;
 	Orientation m_parentOrientation;
 	Orientation m_effectiveOrientation;
-	// The AudWorldFrame offset generation the last placement went to Wwise with.
 	std::atomic<uint64_t> m_placedOffsetGeneration;
 	Quaternion m_authoredRotation;
 	// Whether this game object is currently registered with Wwise.
@@ -245,8 +245,6 @@ protected:
 
 	// A mutex to be used when working with m_playingEvents, m_pendingStoppedPlayingIDs and m_eventsOnWake as they are accessed in different threads.
 	CcpMutex m_mutex;
-	// Held only to write or copy m_position and m_effectiveOrientation together, so the tick can send a placement
-	// again while another thread places the object without mixing the old one with the new.
 	mutable CcpMutex m_placementMutex;
 
 private:
