@@ -235,6 +235,7 @@ void AudManager::Terminate()
 	AudGeometryManager::Get().ForgetWwiseState();
 
 	m_spatialAudioInitialized = false;
+	m_spatialAudioSettings->SetInitialized( false );
 	SetAudioState( AudioState::Uninitialized );
 }
 
@@ -494,6 +495,7 @@ bool AudManager::InitSpatialAudio()
 	}
 
 	m_spatialAudioInitialized = true;
+	m_spatialAudioSettings->SetInitialized( true );
 	CCP_LOG_CH( s_ch, "Wwise Spatial Audio initialized" );
 	return true;
 }
@@ -613,6 +615,8 @@ void AudManager::SetSpatialAudioGeometryEnabled( bool enabled )
 		}
 
 		m_spatialAudioSettings->SetSpatialAudioGeometryEnabled( true );
+		// Acoustics transmission takes over, so occlusion from the line of sight checks fades out.
+		ClearObstructionOcclusion();
 		CCP_LOG_CH( s_ch, "Spatial audio geometry enabled." );
 	}
 }
@@ -1197,6 +1201,11 @@ void AudManager::StopAll()
 			static_cast<AudGameObjResource*>( obj )->StopAll();
 		}
 	}
+}
+
+unsigned int AudManager::GetHeldPcmSourceCount()
+{
+	return static_cast<unsigned int>( m_pcmSourceBuffers.GetHeldCount() );
 }
 
 void AudManager::RegisterParameter( const std::wstring& audioParameterName )

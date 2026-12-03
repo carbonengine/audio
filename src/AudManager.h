@@ -12,6 +12,7 @@
 #include "AudObstructionOcclusion.h"
 #include "AudRoomManager.h"
 #include "AudJobWorkerPool.h"
+#include "AudPcmSource.h"
 #include "LowLevelIO/LowLevelIOHook.h"
 #include <atomic>
 #include <memory>
@@ -144,6 +145,10 @@ public:
 	bool AreRoomsReady() const;
 	// Returns the room manager.
 	AudRoomManager& GetRoomManager() { return *m_roomManager; }
+	// Returns the store of WEMs that in-memory External Sources are playing from.
+	AudPcmSourceBuffers& GetPcmSourceBuffers() { return m_pcmSourceBuffers; }
+	// How many in-memory PCM WEMs are held for events that have not ended yet. For tests and debugging.
+	unsigned int GetHeldPcmSourceCount();
 	// Set a single line-of-sight blockage ratio for an emitter [0.0, 1.0]. 0 = clear line of sight.
 	bool SetEmitterLineOfSightBlockage( AkGameObjectID emitterID, float blockage );
 	// Current, mid-fade occlusion value for an emitter. 0.0 if the emitter is clear or not tracked.
@@ -306,6 +311,8 @@ private:
 	SpatialAudioSettings* m_spatialAudioSettings;
 	std::unique_ptr<AudObstructionOcclusion> m_obstructionOcclusion;
 	std::unique_ptr<AudRoomManager> m_roomManager;
+	// WEMs played by in-memory External Sources, held until their events end.
+	AudPcmSourceBuffers m_pcmSourceBuffers;
 
 	//  Map of game objects, used to guard Wwise callbacks
 	std::unordered_map<AkGameObjectID, AudGameObjResource*> m_callbackGameObjects;
@@ -404,13 +411,23 @@ public:
 	DELEGATE_SA_GETTER( int, GetNumberOfPrimaryRays )
 	DELEGATE_SA_GETTER( int, GetMaxReflectionOrder )
 	DELEGATE_SA_GETTER( int, GetMaxDiffractionOrder )
+	DELEGATE_SA_GETTER( int, GetMaxDiffractionPaths )
+	DELEGATE_SA_GETTER( int, GetMaxGlobalReflectionPaths )
 	DELEGATE_SA_GETTER( int, GetMaxEmitterRoomAuxSends )
 	DELEGATE_SA_GETTER( int, GetDiffractionOnReflectionsOrder )
+	DELEGATE_SA_GETTER( float, GetMaxDiffractionAngleDegrees )
 	DELEGATE_SA_GETTER( float, GetMaxPathLength )
 	DELEGATE_SA_GETTER( float, GetCPULimitPercentage )
 	DELEGATE_SA_GETTER( int, GetLoadBalancingSpread )
+	DELEGATE_SA_GETTER( float, GetSmoothingConstantMs )
+	DELEGATE_SA_GETTER( float, GetAdjacentRoomBleed )
+	DELEGATE_SA_GETTER( int, GetMaxSoundPropagationDepth )
 	DELEGATE_SA_GETTER( bool, GetEnableDiffractionAndTransmission )
 	DELEGATE_SA_GETTER( bool, GetCalcEmitterVirtualPosition )
+	DELEGATE_SA_GETTER( int, GetTransmissionOperation )
+	DELEGATE_SA_GETTER( int, GetClusteringMinPoints )
+	DELEGATE_SA_GETTER( float, GetClusteringMaxDistance )
+	DELEGATE_SA_GETTER( float, GetClusteringDeadZoneDistance )
 	DELEGATE_SA_GETTER( float, GetTransmissionLoss )
 	DELEGATE_SA_GETTER( bool, GetEnableDiffraction )
 	DELEGATE_SA_GETTER( bool, GetEnableDiffractionOnBoundaryEdges )
@@ -424,13 +441,23 @@ public:
 	DELEGATE_SA_SETTER( int, SetNumberOfPrimaryRays )
 	DELEGATE_SA_SETTER( int, SetMaxReflectionOrder )
 	DELEGATE_SA_SETTER( int, SetMaxDiffractionOrder )
+	DELEGATE_SA_SETTER( int, SetMaxDiffractionPaths )
+	DELEGATE_SA_SETTER( int, SetMaxGlobalReflectionPaths )
 	DELEGATE_SA_SETTER( int, SetMaxEmitterRoomAuxSends )
 	DELEGATE_SA_SETTER( int, SetDiffractionOnReflectionsOrder )
+	DELEGATE_SA_SETTER( float, SetMaxDiffractionAngleDegrees )
 	DELEGATE_SA_SETTER( float, SetMaxPathLength )
 	DELEGATE_SA_SETTER( float, SetCPULimitPercentage )
 	DELEGATE_SA_SETTER( int, SetLoadBalancingSpread )
+	DELEGATE_SA_SETTER( float, SetSmoothingConstantMs )
+	DELEGATE_SA_SETTER( float, SetAdjacentRoomBleed )
+	DELEGATE_SA_SETTER( int, SetMaxSoundPropagationDepth )
 	DELEGATE_SA_SETTER( bool, SetEnableDiffractionAndTransmission )
 	DELEGATE_SA_SETTER( bool, SetCalcEmitterVirtualPosition )
+	DELEGATE_SA_SETTER( int, SetTransmissionOperation )
+	DELEGATE_SA_SETTER( int, SetClusteringMinPoints )
+	DELEGATE_SA_SETTER( float, SetClusteringMaxDistance )
+	DELEGATE_SA_SETTER( float, SetClusteringDeadZoneDistance )
 	DELEGATE_SA_SETTER( float, SetTransmissionLoss )
 	DELEGATE_SA_SETTER( bool, SetEnableDiffraction )
 	DELEGATE_SA_SETTER( bool, SetEnableDiffractionOnBoundaryEdges )

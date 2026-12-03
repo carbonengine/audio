@@ -41,6 +41,24 @@ public:
 	void Initialize( const std::string& name, const std::wstring& prefix, const Vector3& position );
 	// Send an event to be played on this game object.
 	unsigned int PostEvent( const std::wstring& name, bool bypassPrefix = false, AkUInt32 additionalFlags = 0x0000 );
+	/**
+	 * @brief Sends an event whose External Source plays PCM from memory.
+	 *
+	 * The PCM is copied into a WEM that the audio engine holds until the event ends, so the caller can let go of it.
+	 * Unlike PostEvent, it never plays the event later: if this game object is culled, audio is disabled or
+	 * a SoundBank the event needs is not loaded, nothing is copied or held and 0 is returned.
+	 * Played late, the audio would be out of place and its PCM would be held for an unknown time.
+	 * For the same reason, culling stops the event instead of posting it again on wake.
+	 *
+	 * @param eventName The event to send. It plays the External Source called sourceName.
+	 * @param sourceName The External Source's name in the Wwise project. Its Wwise ID is the source's cookie.
+	 * @param pcm Interleaved signed 16-bit little-endian samples, with no WAV header.
+	 * @param pcmSize Size of pcm in bytes.
+	 * @param sampleRate Samples per second per channel.
+	 * @param channels 1 for mono, 2 for stereo.
+	 * @return A Wwise playing ID if the event was sent to the audio engine. Otherwise 0.
+	 */
+	unsigned int PostEventWithPcm( const std::wstring& eventName, const std::wstring& sourceName, const uint8_t* pcm, size_t pcmSize, int sampleRate, int channels );
 	// Register a game object in Wwise.
 	virtual void RegisterWwiseObject();
 	// Unregister a game object in Wwise.
@@ -136,6 +154,8 @@ protected:
 	// Force (front, top) into a valid orientation: unit length and mutually perpendicular,
 	// keeping front's direction and snapping top square to it (Gram-Schmidt).
 	static Orientation Orthonormalize( const Vector3& front, const Vector3& top );
+	// Below this squared length, side is too short to normalize without float error swamping its direction.
+	static constexpr float PARALLEL_SIN_SQ = 1e-6f;
 
 	enum ActionTypes
 	{
@@ -149,6 +169,9 @@ protected:
 	std::wstring PrepareEvent( const std::wstring& event, bool bypassPrefix );
 	// Propagate any wwise callbacks received for this game object.
 	static void PropagateWwiseCallback( AkCallbackType in_eType, AkEventCallbackInfo* in_pEventInfo, void* in_pCallbackInfo, void* in_pCookie );
+	// Callback for events playing in-memory PCM. Does what PropagateWwiseCallback does, then frees the PCM at the end of the event.
+	// Its cookie is the AudPcmSourceBuffers, not the game object, so it still frees the PCM after the game object is gone.
+	static void PcmSourceCallback( AkCallbackType in_eType, AkEventCallbackInfo* in_pEventInfo, void* in_pCallbackInfo, void* in_pCookie );
 	// Execute the given action on a playing ID if it is playing on this game object.
 	bool ExecuteActionOnPlayingID( const AkPlayingID playingID, const ActionTypes action, uint32_t fadeOutDuration = 1000 );
 	// Mark an explicit stop/break request so culling does not treat it as a loop that should resume on wake.
@@ -194,7 +217,7 @@ protected:
 	bool m_forceCullingState;
 	// Signals whether this audio emitter is currently muted or not.
 	bool m_muted;
-	// Set once the game has pushed a real position via SetPosition. 
+	// Set once the game has pushed a real position via SetPosition.
 	bool m_hasReceivedPosition;
 	// The distance of this game object from the listener.
 	float m_distanceSqFromListener;
@@ -210,6 +233,8 @@ protected:
 	std::set<std::wstring> m_eventsOnWake;
 	// Playing IDs that have been explicitly stopped but have not received their Wwise end callback yet.
 	std::set<AkPlayingID> m_pendingStoppedPlayingIDs;
+	// Playing IDs that culling must stop rather than post again on wake, such as events playing PCM from memory.
+	std::set<AkPlayingID> m_nonReplayablePlayingIDs;
 	// Currently playing events on this game object.
 	std::map<unsigned int, std::wstring> m_playingEvents;
 	// Keeps track of RTPCs sent to this game object.
@@ -224,10 +249,19 @@ protected:
 	// Cleared when the last voice ends.
 	std::atomic<bool> m_occlusionOnsetPending{ false };
 
-	// A mutex to be used when working with m_playingEvents, m_pendingStoppedPlayingIDs and m_eventsOnWake as they are accessed in different threads.
+	// A mutex to be used when working with m_playingEvents, m_pendingStoppedPlayingIDs, m_nonReplayablePlayingIDs and m_eventsOnWake as they are accessed in different threads.
 	CcpMutex m_mutex;
 
 private:
+	enum class SoundBankReadiness { Loaded, Loading, Unavailable };
+	// Whether every SoundBank an event needs is loaded. If one is still loading, loadingSoundBank is set to it.
+	// Logs why if the event can't be played at all.
+	SoundBankReadiness CheckSoundBanksForEvent( const std::wstring& fullEventName, std::wstring& loadingSoundBank ) const;
+	// Bookkeeping after an event has been posted to Wwise. Call with m_mutex held, so its AK_EndOfEvent can't be handled before the event is recorded.
+	// replayable is false for events that culling must stop rather than post again on wake.
+	void RecordPostedEventLocked( const std::wstring& fullEventName, AkUniqueID eventID, AkPlayingID playingID, bool replayable );
+	// Updates what this game object knows about the events sent to it: attenuation radius, 2D and vital sounds.
+	void NoteEventUsedLocked( const std::wstring& fullEventName );
 	// Applies an already-resolved effective orientation to this game object and pushes it to Wwise.
 	int ApplyEffectivePlacement( const Vector3& front, const Vector3& top, const Vector3& position );
 	bool HasAuthoredRotation() const;
