@@ -91,9 +91,8 @@ AudWorldFrame::Offset AudWorldFrame::GetOffset() const
 
 double AudWorldFrame::StillDistance( const Matrix& sceneRelative )
 {
-	constexpr double fraction = 1.0e-4;
 	const Ak3DVector64 translation( sceneRelative._41, sceneRelative._42, sceneRelative._43 );
-	return std::max( MIN_STILL_DISTANCE, fraction * translation.Length() );
+	return std::max( MIN_STILL_DISTANCE, STILL_ANGLE * translation.Length() );
 }
 
 double AudWorldFrame::GetRebaseDistance() const

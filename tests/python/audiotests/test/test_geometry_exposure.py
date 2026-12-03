@@ -366,7 +366,7 @@ class TestGeometryExposure(BaseAudio2TestClass):
         self.Update()
         sends, rebases = self.manager.geometryInstanceSends, self.manager.worldRebases
 
-        self.Fly(200, (1500.0, 0.0, 0.0), meshes)
+        self.Fly(200, (1500.37, 0.0, 0.0), meshes)
 
         self.AssertSent(sends, rebases)
         self.AssertInWwise(sets=1, instances=2)

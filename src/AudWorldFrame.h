@@ -19,6 +19,7 @@ public:
 	static constexpr double DEFAULT_REBASE_DISTANCE = 1.0e8;
 	static constexpr double TRANSIT_STEP = 2000.0;
 	static constexpr double MIN_STILL_DISTANCE = 1.0e-3;
+	static constexpr double STILL_ANGLE = 1.0e-4;
 	static constexpr int TAKEOVER_CALLS = 3;
 
 	struct Offset
@@ -32,26 +33,27 @@ public:
 	static AudWorldFrame& Get();
 
 	/**
-	 * @brief Sets the scene origin in absolute world coordinates, and moves Wwise's origin to it once the player
-	 * is further than the rebase distance from it and not in transit.
+	 * @brief Sets the scene origin in absolute world coordinates. Wwise's origin moves to it when they are more than
+	 * the rebase distance apart, unless the scene origin moved more than TRANSIT_STEP since the last call.
 	 *
 	 * @param origin The scene origin.
-	 * @param source The scene setting it. One scene at a time owns the origin.
+	 * @param source The scene setting it. It owns the origin until it releases it or other scenes call TAKEOVER_CALLS
+	 *               times without a call from it.
 	 */
 	void SetSceneOrigin( const AkVector64& origin, uint64_t source );
 
 	/// @brief Gives the origin up when source owns it, so the next scene to call owns it.
 	void ReleaseSource( uint64_t source );
 
-	/// @brief Returns what to add to a scene-relative position to get its Wwise position.
+	/// @brief Returns what to add to a right-handed scene-relative position, before it is made left-handed, to get its Wwise position.
 	Offset GetOffset() const;
 
-	/// @brief Returns the shortest move that counts for something at sceneRelative, which grows with its distance from the scene origin.
+	/// @brief Returns the shortest move at sceneRelative sent to Wwise: STILL_ANGLE radians seen from the scene origin, and at least MIN_STILL_DISTANCE.
 	static double StillDistance( const Matrix& sceneRelative );
 
 	/// @brief Returns how far the scene origin gets from Wwise's origin before Wwise's origin moves to it.
 	double GetRebaseDistance() const;
-	/// @brief Sets how far the scene origin gets from Wwise's origin before Wwise's origin moves to it. 0 keeps positions relative to the player.
+	/// @brief Sets how far the scene origin gets from Wwise's origin before Wwise's origin moves to it. 0 moves it on every call that is not a move of more than TRANSIT_STEP.
 	void SetRebaseDistance( double distance );
 
 private:

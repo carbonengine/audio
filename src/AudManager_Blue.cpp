@@ -71,7 +71,7 @@ const Be::ClassInfo* AudManager::ExposeToBlue()
 		MAP_PROPERTY_READONLY( "geometrySetsInWwise", GetGeometrySetsInWwise, "Geometry sets in Wwise as of the last tick." )
 		MAP_PROPERTY_READONLY( "geometryInstancesInWwise", GetGeometryInstancesInWwise, "Geometry instances in Wwise as of the last tick." )
 		MAP_PROPERTY_READONLY( "geometryTrianglesInWwise", GetGeometryTrianglesInWwise, "Triangles of every geometry instance in Wwise as of the last tick." )
-		MAP_PROPERTY_READONLY( "geometryInstanceSends", GetGeometryInstanceSends, "Geometry instance placements sent to Wwise since startup. Each one makes Wwise re-index that instance, so it should only grow when meshes move in the world." )
+		MAP_PROPERTY_READONLY( "geometryInstanceSends", GetGeometryInstanceSends, "Geometry instance placements Wwise accepted since startup. Each one makes Wwise re-index that instance. It grows when a mesh moves in the world, enters the geometry budget or changes solid or portal subtraction, and by every instance in Wwise when Wwise's origin moves." )
 		MAP_PROPERTY( "worldRebaseDistance", GetWorldRebaseDistance, SetWorldRebaseDistance, "How far the player gets from Wwise's origin, in game units, before the origin moves to the player and everything still in the world is sent to Wwise again. 0 moves it to the player on every frame the player is not warping, so Wwise gets positions relative to the player as before. Infinity never moves it from where the player first was.")
 		MAP_PROPERTY_READONLY( "worldRebases", GetWorldRebases, "Times Wwise's origin moved to the player." )
 

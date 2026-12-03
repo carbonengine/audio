@@ -134,7 +134,7 @@ public:
 	int GetGeometryInstancesInWwise() const;
 	int GetGeometryTrianglesInWwise() const;
 	int GetGeometryInstancesRegistered() const;
-	/// @brief Geometry instance placements sent to Wwise since startup.
+	/// @brief Geometry instance placements Wwise accepted since startup.
 	uint64_t GetGeometryInstanceSends() const;
 
 	/// @brief How far the scene origin gets from Wwise's origin before Wwise's origin moves to it.

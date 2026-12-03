@@ -194,13 +194,12 @@ private:
 	/**
 	 * @brief Sends the room's box to Wwise unless Wwise already has it there. Caller holds m_mutex.
 	 *
-	 * @param room      The room to place.
-	 * @param sceneBox  Its unit box, relative to the scene origin.
-	 * @param transform sceneBox in Wwise's frame.
+	 * @param room         The room to place.
+	 * @param sceneToWwise Moves its scene-relative box to Wwise's frame.
 	 *
 	 * @return False when Wwise refused it.
 	 */
-	bool PlaceRoomLocked( AudRoom& room, const Matrix& sceneBox, const AkWorldTransform& transform );
+	bool PlaceRoomLocked( AudRoom& room, const AkVector64& sceneToWwise );
 
 	/**
 	 * @brief Removes one room with its room tone and game object assignments. Caller holds m_mutex.

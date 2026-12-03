@@ -30,9 +30,9 @@ AudGameObjResource::AudGameObjResource( IRoot* lockobj ) : PARENTLOCK( m_paramet
 														 m_scalingFactor( 1.0 ),
 														 m_position( WWISE_INIT_POSITION ), 
 														 m_parentOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ),
-														 m_effectiveOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ), m_placedOffsetGeneration( 0 ),
+														 m_effectiveOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ),
 														 m_authoredRotation( 0.0f, 0.0f, 0.0f, 1.0f ),
-														 m_mutex( "AudGameObjResource", "m_mutex" ), m_placementMutex( "AudGameObjResource", "m_placementMutex" ),
+														 m_mutex( "AudGameObjResource", "m_mutex" ),
 														 m_gameObjRegistered( false ),
 														 m_culled( true ),
 														 m_isVisible(false),
@@ -69,9 +69,9 @@ AudGameObjResource::AudGameObjResource( AkGameObjectID gameObjID, IRoot* lockobj
 																				   m_scalingFactor( 1.0 ),
 																				   m_position( WWISE_INIT_POSITION ), 
 																				   m_parentOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ),
-																				   m_effectiveOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ), m_placedOffsetGeneration( 0 ),
+																				   m_effectiveOrientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) ),
 																				   m_authoredRotation( 0.0f, 0.0f, 0.0f, 1.0f ),
-														 						   m_mutex( "AudGameObjResource", "m_mutex" ), m_placementMutex( "AudGameObjResource", "m_placementMutex" ),
+														 						   m_mutex( "AudGameObjResource", "m_mutex" ),
 																				   m_gameObjRegistered( false ),
 														 						   m_culled( true ),
 														 						   m_isVisible(false),
@@ -132,53 +132,27 @@ void AudGameObjResource::RegisterWwiseObject()
 	}
 }
 
-void AudGameObjResource::StorePlacement( const Orientation& orientation, const Vector3& position )
-{
-	CcpAutoMutex lock( m_placementMutex );
-	m_position = position;
-	m_effectiveOrientation = orientation;
-}
-
-void AudGameObjResource::ReadPlacement( Orientation& orientation, Vector3& position ) const
-{
-	CcpAutoMutex lock( m_placementMutex );
-	orientation = m_effectiveOrientation;
-	position = m_position;
-}
-
 void AudGameObjResource::ResendPlacement()
 {
-	Orientation orientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) );
-	Vector3 position;
-	ReadPlacement( orientation, position );
-
 	if( g_audioManager == nullptr || g_audioManager->GetState() != AudioState::Enabled || !m_gameObjRegistered
-		|| !IsUsableWorldPosition( position ) )
+		|| !IsUsableWorldPosition( m_position ) )
 	{
 		return;
 	}
 
-	SendPlacementToWwise( orientation.front, orientation.top, position );
+	SendPlacementToWwise( m_effectiveOrientation.front, m_effectiveOrientation.top, m_position );
 }
 
 bool AudGameObjResource::TakeStalePlacement( const AudWorldFrame::Offset& offset, AkSoundPosition& placement )
 {
-	if( m_placedOffsetGeneration.load( std::memory_order_relaxed ) == offset.generation
-		|| g_audioManager == nullptr || g_audioManager->GetState() != AudioState::Enabled || !m_gameObjRegistered )
+	if( m_placedOffsetGeneration == offset.generation || g_audioManager == nullptr || g_audioManager->GetState() != AudioState::Enabled
+		|| !m_gameObjRegistered || !IsUsableWorldPosition( m_position ) )
 	{
 		return false;
 	}
 
-	Orientation orientation( Vector3( 0, 0, 1 ), Vector3( 0, 1, 0 ) );
-	Vector3 position;
-	ReadPlacement( orientation, position );
-	if( !IsUsableWorldPosition( position ) )
-	{
-		return false;
-	}
-
-	placement = ToWwisePlacement( orientation.front, orientation.top, position, offset.sceneToWwise );
-	m_placedOffsetGeneration.store( offset.generation, std::memory_order_relaxed );
+	placement = ToWwisePlacement( m_effectiveOrientation.front, m_effectiveOrientation.top, m_position, offset.sceneToWwise );
+	m_placedOffsetGeneration = offset.generation;
 	return true;
 }
 
@@ -197,7 +171,7 @@ void AudGameObjResource::SendPlacementToWwise( const Vector3& front, const Vecto
 {
 	const AudWorldFrame::Offset offset = AudWorldFrame::Get().GetOffset();
 	AK::SoundEngine::SetPosition( m_ID, ToWwisePlacement( front, top, position, offset.sceneToWwise ) );
-	m_placedOffsetGeneration.store( offset.generation, std::memory_order_relaxed );
+	m_placedOffsetGeneration = offset.generation;
 }
 
 void AudGameObjResource::ConvertPlacementToWwise( AkSoundPosition& lh, const AkSoundPosition& rh ) const
@@ -563,7 +537,8 @@ int AudGameObjResource::ApplyEffectivePlacement( const Vector3& front, const Vec
 	// https://www.audiokinetic.com/library/edge/?source=SDK&id=struct_ak_transform_a3bc42dc5b00b880229c08a8ebd0db72a.html
 	const Orientation corrected = Orthonormalize( front, top );
 
-	StorePlacement( corrected, position );
+	m_position = position;
+	m_effectiveOrientation = corrected;
 
 	if( g_audioManager != nullptr && g_audioManager->GetState() == AudioState::Enabled && m_gameObjRegistered )
 	{
@@ -651,10 +626,7 @@ void AudGameObjResource::Initialize( const std::string& name, const std::wstring
 {
 	m_name = name;
 	m_eventPrefix = prefix;
-	{
-		CcpAutoMutex lock( m_placementMutex );
-		m_position = position;
-	}
+	m_position = position;
 	Initialize();
 }
 

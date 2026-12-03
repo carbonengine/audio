@@ -28,7 +28,7 @@ namespace
 	/// Wwise indexes vertices and triangles with 16 bits and reserves the last value.
 	constexpr size_t MAX_ELEMENTS = AK_INVALID_VERTEX;
 	constexpr uint32_t UNMAPPED = ~0u;
-	/// Furthest an instance can be from the origin, and the range its scale can have, before it is left out of Wwise.
+	/// Furthest an instance can be from the scene origin, and the range its scale can have, before it is left out of Wwise.
 	/// Trinity parks objects that left the scene at -FLT_MAX and places distant celestials in solar system coordinates.
 	constexpr float MAX_COORDINATE = 1.0e7f;
 	constexpr float MIN_SCALE = 1.0e-6f;
@@ -124,20 +124,21 @@ namespace
 		return params;
 	}
 
-	double Mismatch( const AkGeometryInstanceParams& a, const AkGeometryInstanceParams& b, float extent )
+	double Mismatch( const AkGeometryInstanceParams& current, const AkGeometryInstanceParams& sent, float extent )
 	{
-		if( a.GeometrySetID != b.GeometrySetID || a.IsSolid != b.IsSolid || a.BypassPortalSubtraction != b.BypassPortalSubtraction
-			|| ( a.Scale.X < 0.0f ) != ( b.Scale.X < 0.0f ) )
+		if( current.GeometrySetID != sent.GeometrySetID || current.IsSolid != sent.IsSolid || current.BypassPortalSubtraction != sent.BypassPortalSubtraction
+			|| ( current.Scale.X < 0.0f ) != ( sent.Scale.X < 0.0f ) )
 		{
 			return std::numeric_limits<double>::infinity();
 		}
 
-		const double moved = ( Ak3DVector64( a.PositionAndOrientation.Position() ) - Ak3DVector64( b.PositionAndOrientation.Position() ) ).Length();
+		const AkWorldTransform& now = current.PositionAndOrientation;
+		const AkWorldTransform& then = sent.PositionAndOrientation;
+		const double moved = ( Ak3DVector64( now.Position() ) - Ak3DVector64( then.Position() ) ).Length();
 		const auto chord = []( const AkVector& x, const AkVector& y ) { return ( Ak3DVector32( x ) - Ak3DVector32( y ) ).Length(); };
-		const double turned = std::max( chord( a.PositionAndOrientation.OrientationFront(), b.PositionAndOrientation.OrientationFront() ),
-			chord( a.PositionAndOrientation.OrientationTop(), b.PositionAndOrientation.OrientationTop() ) );
-		const auto relative = []( float x, float y ) { return std::fabs( x - y ) / std::max( std::fabs( y ), 1.0e-6f ); };
-		const double scaled = std::max( { relative( a.Scale.X, b.Scale.X ), relative( a.Scale.Y, b.Scale.Y ), relative( a.Scale.Z, b.Scale.Z ) } );
+		const double turned = std::hypot( chord( now.OrientationFront(), then.OrientationFront() ), chord( now.OrientationTop(), then.OrientationTop() ) );
+		const auto scaleChange = []( float scale, float sentScale ) { return std::fabs( scale - sentScale ) / std::max( std::fabs( scale ), MIN_SCALE ); };
+		const double scaled = std::max( { scaleChange( current.Scale.X, sent.Scale.X ), scaleChange( current.Scale.Y, sent.Scale.Y ), scaleChange( current.Scale.Z, sent.Scale.Z ) } );
 		return moved + ( turned + scaled ) * extent;
 	}
 }
@@ -577,7 +578,6 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 		}
 
 		const AKRESULT result = AK::SpatialAudio::SetGeometryInstance( entry.first, params );
-		++m_instanceSends;
 		instance.sent = params;
 		instance.sentTransform = instance.transform;
 		if( result != AK_Success )
@@ -593,6 +593,7 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 			continue;
 		}
 
+		++m_instanceSends;
 		instance.rejected = false;
 		if( !instance.inWwise )
 		{

@@ -62,7 +62,8 @@ int AudListener::SetPlacementFromParent( const Vector3& front, const Vector3& to
 	if( g_audioManager != nullptr && g_audioManager->GetState() != AudioState::Uninitialized )
 	{
 		const Orientation corrected = Orthonormalize( front, top );
-		StorePlacement( corrected, position );
+		m_position = position;
+		m_effectiveOrientation = corrected;
 		if( m_gameObjRegistered )
 		{
 			SendPlacementToWwise( corrected.front, corrected.top, position );

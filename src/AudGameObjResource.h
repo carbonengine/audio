@@ -44,9 +44,7 @@ public:
 	unsigned int PostEvent( const std::wstring& name, bool bypassPrefix = false, AkUInt32 additionalFlags = 0x0000 );
 	// Register a game object in Wwise.
 	virtual void RegisterWwiseObject();
-	/// @brief Sends the last placement to Wwise again, if it has one.
-	void ResendPlacement();
-	/// @brief Fills placement with the last placement in the current offset, when it was sent with an older one.
+	/// @brief Fills placement with the last placement in offset's frame and counts it as sent, when it was sent with an older offset.
 	/// @return True when placement was filled.
 	bool TakeStalePlacement( const AudWorldFrame::Offset& offset, AkSoundPosition& placement );
 	// Unregister a game object in Wwise.
@@ -153,10 +151,8 @@ protected:
 	AudGameObjResource( AkGameObjectID gameObjID, IRoot* lockobj = NULL );
 	// Records a new parent orientation, resolves it against any authored rotation, and applies the result.
 	virtual int SetPlacementFromParent( const Vector3& front, const Vector3& top, const Vector3& position );
-	/// @brief Keeps a placement for sending again.
-	void StorePlacement( const Orientation& orientation, const Vector3& position );
-	/// @brief Reads the placement kept.
-	void ReadPlacement( Orientation& orientation, Vector3& position ) const;
+	/// @brief Sends the last placement to Wwise again, if it has one.
+	void ResendPlacement();
 	/// @brief Sends a scene-relative placement to Wwise in Wwise's frame.
 	void SendPlacementToWwise( const Vector3& front, const Vector3& top, const Vector3& position );
 	/// @brief Converts a scene-relative placement to Wwise's frame.
@@ -193,7 +189,7 @@ protected:
 	BlueWeakRef<IRoot> m_parentBall;
 	Orientation m_parentOrientation;
 	Orientation m_effectiveOrientation;
-	std::atomic<uint64_t> m_placedOffsetGeneration;
+	uint64_t m_placedOffsetGeneration = 0;
 	Quaternion m_authoredRotation;
 	// Whether this game object is currently registered with Wwise.
 	bool m_gameObjRegistered;
@@ -245,7 +241,6 @@ protected:
 
 	// A mutex to be used when working with m_playingEvents, m_pendingStoppedPlayingIDs and m_eventsOnWake as they are accessed in different threads.
 	CcpMutex m_mutex;
-	mutable CcpMutex m_placementMutex;
 
 private:
 	// Applies an already-resolved effective orientation to this game object and pushes it to Wwise.

@@ -64,7 +64,7 @@ public:
 	size_t GetTrianglesInWwise() const { return m_trianglesInWwise; }
 	/// Every instance trinity registered, in Wwise or not.
 	size_t GetInstancesRegistered() const { return m_instancesRegistered; }
-	/// Instance placements sent to Wwise since startup.
+	/// Instance placements Wwise accepted since startup.
 	uint64_t GetInstanceSends() const { return m_instanceSends; }
 
 	/**

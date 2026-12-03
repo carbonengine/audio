@@ -58,7 +58,8 @@ namespace
 	constexpr float MIN_ADJACENT_ROOM_BLEED = 1e-3f;
 	/// Unit box Z where a portal looks up its rooms, a quarter of its depth past each face.
 	constexpr float PORTAL_ROOM_LOOKUP_Z = 0.75f;
-	constexpr double BOX_PUSH_SLACK = 0.04;
+	constexpr double TRINITY_BOX_DEADBAND = 0.01;
+	constexpr double BOX_PUSH_SLACK = 4.0 * TRINITY_BOX_DEADBAND;
 
 	double BoxStillDistance( const Matrix& sceneBox )
 	{
@@ -68,7 +69,7 @@ namespace
 	/**
 	 * @brief Compares positions with the given tolerance.
 	 *
-	 * @return True when every axis is within the tolerance.
+	 * @return True when they are no further apart than still.
 	 */
 	bool PositionsNearlyEqual( const AkVector64& a, const AkVector64& b, AkReal64 still )
 	{
@@ -237,10 +238,9 @@ void AudRoomManager::Update()
 		for( auto& entry : m_rooms )
 		{
 			AudRoom& room = *entry.second;
-			if( room.m_sentToWwise )
+			if( room.m_sentToWwise && !PlaceRoomLocked( room, offset.sceneToWwise ) )
 			{
-				const Matrix sceneBox = room.GetBox().GetUnitBoxToWorld();
-				PlaceRoomLocked( room, sceneBox, RH2LH::convertTransform( sceneBox, offset.sceneToWwise ) );
+				RemoveLocked( room );
 			}
 		}
 	}
@@ -401,10 +401,9 @@ void AudRoomManager::PushLocked( AudRoom& room )
 
 	const AkUInt64 instanceID = GeometryInstanceIDForRoom( room );
 
-	const Matrix sceneBox = room.GetBox().GetUnitBoxToWorld();
-	const AkWorldTransform transform = RH2LH::convertTransform( sceneBox, AudWorldFrame::Get().GetOffset().sceneToWwise );
-	if( !PlaceRoomLocked( room, sceneBox, transform ) )
+	if( !PlaceRoomLocked( room, AudWorldFrame::Get().GetOffset().sceneToWwise ) )
 	{
+		RemoveLocked( room );
 		return;
 	}
 
@@ -415,8 +414,8 @@ void AudRoomManager::PushLocked( AudRoom& room )
 	}
 
 	AkRoomParams roomParams;
-	roomParams.Front = transform.OrientationFront();
-	roomParams.Up = transform.OrientationTop();
+	roomParams.Front = room.m_sentInstanceParams.PositionAndOrientation.OrientationFront();
+	roomParams.Up = room.m_sentInstanceParams.PositionAndOrientation.OrientationTop();
 	roomParams.ReverbAuxBus = room.GetReverbAuxBus().empty()
 		? AK_INVALID_AUX_ID
 		: AK::SoundEngine::GetIDFromString( room.GetReverbAuxBus().c_str() );
@@ -474,10 +473,12 @@ void AudRoomManager::PushLocked( AudRoom& room )
 	m_assignmentsDirty = true;
 }
 
-bool AudRoomManager::PlaceRoomLocked( AudRoom& room, const Matrix& sceneBox, const AkWorldTransform& transform )
+bool AudRoomManager::PlaceRoomLocked( AudRoom& room, const AkVector64& sceneToWwise )
 {
+	const Matrix sceneBox = room.GetBox().GetUnitBoxToWorld();
+
 	AkGeometryInstanceParams instanceParams;
-	instanceParams.PositionAndOrientation = transform;
+	instanceParams.PositionAndOrientation = RH2LH::convertTransform( sceneBox, sceneToWwise );
 	instanceParams.Scale = RH2LH::extractScale( sceneBox );
 	instanceParams.GeometrySetID = SHARED_CUBE_GEOMETRY_SET_ID;
 	instanceParams.UseForReflectionAndDiffraction = false;
