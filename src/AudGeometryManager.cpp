@@ -28,7 +28,7 @@ namespace
 	/// Wwise indexes vertices and triangles with 16 bits and reserves the last value.
 	constexpr size_t MAX_ELEMENTS = AK_INVALID_VERTEX;
 	constexpr uint32_t UNMAPPED = ~0u;
-	/// Furthest an instance can be from the scene origin, and the range its scale can have, before it is left out of Wwise.
+	/// Furthest an instance can be from the origin, and the range its scale can have, before it is left out of Wwise.
 	/// Trinity parks objects that left the scene at -FLT_MAX and places distant celestials in solar system coordinates.
 	constexpr float MAX_COORDINATE = 1.0e7f;
 	constexpr float MIN_SCALE = 1.0e-6f;

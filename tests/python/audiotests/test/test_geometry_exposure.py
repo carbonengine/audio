@@ -13,7 +13,6 @@ PARKED = (0.0, -3.4028234663852886e38, 0.0)
 SOLAR_SYSTEM_DISTANCE = (-9.4e11, 6.3e10, 8.6e11)
 FLAT_SIZE = (10.0, 0.0, 30.0)
 
-# A spot in a solar system, far enough out that positions there don't fit in a float.
 SOLAR_SYSTEM_SPOT = (1.0e11, 2.0e9, -3.0e11)
 
 HULL = 1
@@ -102,21 +101,21 @@ class TestGeometryExposure(BaseAudio2TestClass):
         self.assertEqual(self.manager.geometryInstancesInWwise, instances)
 
     def ResetWorldFrame(self):
-        """Puts Wwise's origin back on a scene origin at zero."""
+        """Sets the scene origin and Wwise's origin to zero."""
         rebaseDistance = self.manager.worldRebaseDistance
         self.manager.worldRebaseDistance = 0.0
-        self.ArriveAt(ORIGIN)
+        self.SetSceneOriginOutsideTransit(ORIGIN)
         self.manager.worldRebaseDistance = rebaseDistance
 
-    def ArriveAt(self, origin):
-        """Jumps the scene origin to origin and holds it there for a frame, the way trinity does after a warp."""
+    def SetSceneOriginOutsideTransit(self, origin):
+        """Sets the scene origin twice, so the second call is not a transit."""
         self.source.SetSceneOrigin(*origin)
         self.source.SetSceneOrigin(*origin)
 
-    def MovePlayer(self, origin, meshes):
-        """Moves the scene origin, then hands every mesh over relative to it, the way trinity does each frame.
+    def MoveSceneOrigin(self, origin, meshes):
+        """Sets the scene origin, then places every mesh relative to it.
 
-        :param meshes: Where each (geometrySetId, instanceId) is in the world.
+        :param meshes: World position of each (geometrySetId, instanceId).
         """
         self.source.SetSceneOrigin(*origin)
         for (geometrySetId, instanceId), position in meshes.items():
@@ -124,13 +123,13 @@ class TestGeometryExposure(BaseAudio2TestClass):
 
     def AddBoxInWorld(self, geometrySetId, instanceId, origin, position):
         """Registers a box at a world position while the scene origin is at origin."""
-        self.ArriveAt(origin)
+        self.SetSceneOriginOutsideTransit(origin)
         self.AddBox(geometrySetId, instanceId, Subtract(position, origin))
 
     def Fly(self, frames, stride, meshes):
-        """Moves the player from SOLAR_SYSTEM_SPOT by stride every frame, with each mesh where it is in the world."""
+        """Moves the scene origin from SOLAR_SYSTEM_SPOT by stride every frame."""
         for frame in range(1, frames + 1):
-            self.MovePlayer(Add(SOLAR_SYSTEM_SPOT, tuple(s * frame for s in stride)), meshes)
+            self.MoveSceneOrigin(Add(SOLAR_SYSTEM_SPOT, tuple(s * frame for s in stride)), meshes)
             self.Update()
 
     def AssertSent(self, sends, rebases=None):
@@ -354,9 +353,8 @@ class TestGeometryExposure(BaseAudio2TestClass):
         """Wwise re-cuts every mesh a portal overlaps on each portal visibility rebuild, which stalls the audio thread with big meshes."""
         self.assertFalse(self.manager.geometryPortalSubtraction)
 
-    def test_still_meshes_are_not_sent_again_while_the_player_flies(self):
-        """The scene origin follows the player, so every mesh's transform changes when the player moves. The player
-        flies 300 km in steps a fast ship makes in a frame, and 200 km out a float steps by 1.6 cm."""
+    def test_still_meshes_are_not_sent_again_while_the_scene_origin_moves(self):
+        """Still meshes are not sent again while the scene origin moves 300 km."""
         meshes = {
             (HULL, 1): Add(SOLAR_SYSTEM_SPOT, (1000.0, 0.0, 0.0)),
             (HULL, 2): Add(SOLAR_SYSTEM_SPOT, (200000.0, 0.0, 0.0)),
@@ -378,12 +376,12 @@ class TestGeometryExposure(BaseAudio2TestClass):
         sends = self.manager.geometryInstanceSends
 
         for frame in range(1, 4):
-            self.MovePlayer(Add(SOLAR_SYSTEM_SPOT, (15.0 * frame, 0.0, 0.0)), {(HULL, 1): Add(mesh, (0.0, 10.0 * frame, 0.0))})
+            self.MoveSceneOrigin(Add(SOLAR_SYSTEM_SPOT, (15.0 * frame, 0.0, 0.0)), {(HULL, 1): Add(mesh, (0.0, 10.0 * frame, 0.0))})
             self.Update()
 
         self.AssertSent(sends + 3)
 
-    def test_still_meshes_are_sent_once_when_the_player_gets_far_from_wwise_origin(self):
+    def test_still_meshes_are_sent_once_per_rebase(self):
         self.manager.worldRebaseDistance = 500.0
         meshes = {
             (HULL, 1): Add(SOLAR_SYSTEM_SPOT, (100.0, 0.0, 0.0)),
@@ -395,13 +393,13 @@ class TestGeometryExposure(BaseAudio2TestClass):
         sends, rebases = self.manager.geometryInstanceSends, self.manager.worldRebases
 
         for distance, expectedSends, expectedRebases in ((400.0, sends, rebases), (600.0, sends + 2, rebases + 1), (700.0, sends + 2, rebases + 1)):
-            self.MovePlayer(Add(SOLAR_SYSTEM_SPOT, (distance, 0.0, 0.0)), meshes)
+            self.MoveSceneOrigin(Add(SOLAR_SYSTEM_SPOT, (distance, 0.0, 0.0)), meshes)
             self.Update()
             self.AssertSent(expectedSends, expectedRebases)
 
-    def test_the_wwise_origin_waits_for_the_player_to_arrive_after_a_warp(self):
-        """Following a warp would send every still mesh again on every frame of it, slowing down included."""
-        self.ArriveAt(SOLAR_SYSTEM_SPOT)
+    def test_transit_does_not_rebase(self):
+        """Moves longer than TRANSIT_STEP don't move Wwise's origin."""
+        self.SetSceneOriginOutsideTransit(SOLAR_SYSTEM_SPOT)
         rebases = self.manager.worldRebases
         destination = Add(SOLAR_SYSTEM_SPOT, (5.0e9, 0.0, 0.0))
 
@@ -414,9 +412,8 @@ class TestGeometryExposure(BaseAudio2TestClass):
         self.Update()
         self.assertEqual(self.manager.worldRebases, rebases + 1)
 
-    def test_one_scene_at_a_time_owns_the_origin(self):
-        """Positions reach audio without their scene, so two scenes would move everything in Wwise back and forth on
-        every frame. Another scene takes the origin over once its owner goes quiet, as after a scene change."""
+    def test_one_source_at_a_time_sets_the_scene_origin(self):
+        """Another source takes the origin after TAKEOVER_CALLS consecutive calls."""
         import blue
         mesh = Add(SOLAR_SYSTEM_SPOT, (1000.0, 0.0, 0.0))
         self.AddBoxInWorld(HULL, 1, SOLAR_SYSTEM_SPOT, mesh)
@@ -426,19 +423,18 @@ class TestGeometryExposure(BaseAudio2TestClass):
         elsewhere = Add(SOLAR_SYSTEM_SPOT, (4.0e9, 0.0, 0.0))
 
         for frame in range(1, 6):
-            self.MovePlayer(Add(SOLAR_SYSTEM_SPOT, (15.0 * frame, 0.0, 0.0)), {(HULL, 1): mesh})
+            self.MoveSceneOrigin(Add(SOLAR_SYSTEM_SPOT, (15.0 * frame, 0.0, 0.0)), {(HULL, 1): mesh})
             otherScene.SetSceneOrigin(*elsewhere)
             self.Update()
         self.AssertSent(sends, rebases)
 
-        # The third call takes the origin over, which is a jump, and the fourth finds the player arrived.
         for _ in range(4):
             otherScene.SetSceneOrigin(*elsewhere)
             self.Update()
         self.assertEqual(self.manager.worldRebases, rebases + 1)
 
-    def test_a_rebase_distance_of_zero_sends_positions_relative_to_the_player(self):
-        """Every still mesh goes again whenever the player moves."""
+    def test_a_rebase_distance_of_zero_rebases_on_every_move(self):
+        """A rebase distance of 0 sends every mesh again when the scene origin moves."""
         self.manager.worldRebaseDistance = 0.0
         mesh = Add(SOLAR_SYSTEM_SPOT, (1000.0, 0.0, 0.0))
         self.AddBoxInWorld(HULL, 1, SOLAR_SYSTEM_SPOT, mesh)

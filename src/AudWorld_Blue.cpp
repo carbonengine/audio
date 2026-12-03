@@ -6,7 +6,7 @@ BLUE_DEFINE_INTERFACE( ITr2AudWorld );
 
 const Be::ClassInfo* AudWorld::ExposeToBlue()
 {
-	EXPOSURE_BEGIN( AudWorld, "Tells audio where trinity's scene origin is, so things that hold still in the world hold still for Wwise" )
+	EXPOSURE_BEGIN( AudWorld, "Passes the scene origin to AudWorldFrame." )
 		MAP_INTERFACE( ITr2AudWorld )
 	EXPOSURE_END()
 }

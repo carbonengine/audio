@@ -157,7 +157,7 @@ const Be::ClassInfo* FakeGeometrySource::ExposeToBlue()
 		(
 			"SetSceneOrigin",
 			SetSceneOrigin,
-			"Tells audio where the scene origin is, the way trinity does every frame.\n"
+			"Calls ITr2AudWorld::SetSceneOrigin.\n"
 			":param x: Scene origin in absolute world coordinates.\n"
 			":param y: Scene origin in absolute world coordinates.\n"
 			":param z: Scene origin in absolute world coordinates."

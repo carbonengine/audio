@@ -161,7 +161,6 @@ AkSoundPosition AudGameObjResource::ToWwisePlacement( const Vector3& front, cons
 	AkSoundPosition rh;
 	rh.Set( Ak3DVector64( position.x + sceneToWwise.X, position.y + sceneToWwise.Y, position.z + sceneToWwise.Z ), MakeAkVector( front ), MakeAkVector( top ) );
 
-	// all vectors come in RH, but WWISE is LH, so convert
 	AkSoundPosition lh;
 	ConvertPlacementToWwise( lh, rh );
 	return lh;

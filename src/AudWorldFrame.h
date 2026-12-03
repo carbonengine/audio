@@ -29,7 +29,7 @@ public:
 		uint64_t rebaseCount;
 	};
 
-	/// @brief Returns the one AudWorldFrame.
+	/// @brief Returns the singleton.
 	static AudWorldFrame& Get();
 
 	/**
@@ -37,12 +37,12 @@ public:
 	 * the rebase distance apart, unless the scene origin moved more than TRANSIT_STEP since the last call.
 	 *
 	 * @param origin The scene origin.
-	 * @param source The scene setting it. It owns the origin until it releases it or other scenes call TAKEOVER_CALLS
-	 *               times without a call from it.
+	 * @param source The calling scene. Calls from other sources are ignored until ReleaseSource or TAKEOVER_CALLS
+	 *               consecutive calls from them.
 	 */
 	void SetSceneOrigin( const AkVector64& origin, uint64_t source );
 
-	/// @brief Gives the origin up when source owns it, so the next scene to call owns it.
+	/// @brief Releases the origin if source holds it.
 	void ReleaseSource( uint64_t source );
 
 	/// @brief Returns what to add to a right-handed scene-relative position, before it is made left-handed, to get its Wwise position.
