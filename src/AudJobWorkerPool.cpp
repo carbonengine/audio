@@ -35,7 +35,6 @@ bool AudJobWorkerPool::Start( uint32_t threadCount )
 	{
 		// Nothing asked for before these threads exist may reach them.
 		std::lock_guard<std::mutex> lock( m_mutex );
-		// Wwise requests at most uMaxActiveWorkers of each job type at once, which is never more than threadCount.
 		m_requests.assign( AK_NUM_JOB_TYPES * threadCount, AkJobType_Generic );
 		m_requestHead = 0;
 		m_requestCount = 0;
@@ -192,8 +191,6 @@ void AudJobWorkerPool::PushRequestLocked( AkJobType jobType )
 {
 	if( m_requestCount == m_requests.size() )
 	{
-		// Only if Wwise asks for more workers at once than uMaxActiveWorkers. Grow rather than drop the request,
-		// since Wwise expects every request to be served.
 		std::vector<AkJobType> grown( std::max<size_t>( m_requests.size() * 2, AK_NUM_JOB_TYPES ) );
 		for( size_t i = 0; i < m_requestCount; ++i )
 		{

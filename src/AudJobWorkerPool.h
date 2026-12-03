@@ -52,13 +52,14 @@ private:
 
 	void Run();
 	bool HasRequestLocked() const;
+	/// Queues a request, growing the queue if Wwise asks for more than uMaxActiveWorkers allows.
 	void PushRequestLocked( AkJobType jobType );
-	/// The oldest request, so requests are served in the order Wwise made them and no job type waits behind another.
+	/// Removes and returns the oldest request.
 	AkJobType TakeRequestLocked();
 
 	mutable std::mutex m_mutex;
 	std::condition_variable m_wake;
-	// Worker requests from Wwise waiting for a thread, oldest first. A ring buffer sized in Start.
+	/// Pending requests, oldest first, as a ring buffer of AK_NUM_JOB_TYPES * thread count.
 	std::vector<AkJobType> m_requests;
 	size_t m_requestHead = 0;
 	size_t m_requestCount = 0;
