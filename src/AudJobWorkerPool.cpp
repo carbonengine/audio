@@ -35,7 +35,10 @@ bool AudJobWorkerPool::Start( uint32_t threadCount )
 	{
 		// Nothing asked for before these threads exist may reach them.
 		std::lock_guard<std::mutex> lock( m_mutex );
-		std::fill( std::begin( m_pendingRequests ), std::end( m_pendingRequests ), 0u );
+		// Wwise requests at most uMaxActiveWorkers of each job type at once, which is never more than threadCount.
+		m_requests.assign( AK_NUM_JOB_TYPES * threadCount, AkJobType_Generic );
+		m_requestHead = 0;
+		m_requestCount = 0;
 		m_servedRequests = 0;
 	}
 
@@ -81,7 +84,8 @@ void AudJobWorkerPool::Stop()
 
 	std::lock_guard<std::mutex> lock( m_mutex );
 	m_stopping = false;
-	std::fill( std::begin( m_pendingRequests ), std::end( m_pendingRequests ), 0u );
+	m_requestHead = 0;
+	m_requestCount = 0;
 }
 
 uint32_t AudJobWorkerPool::GetThreadCount() const
@@ -121,7 +125,10 @@ void AKSOUNDENGINE_CALL AudJobWorkerPool::RequestJobWorker( AkJobWorkerFunc work
 	{
 		std::lock_guard<std::mutex> lock( pool->m_mutex );
 		pool->m_workerFunc = workerFunc;
-		pool->m_pendingRequests[jobType] += numWorkers;
+		for( AkUInt32 i = 0; i < numWorkers; ++i )
+		{
+			pool->PushRequestLocked( jobType );
+		}
 	}
 
 	if( numWorkers == 1 )
@@ -178,26 +185,36 @@ void AudJobWorkerPool::Run()
 
 bool AudJobWorkerPool::HasRequestLocked() const
 {
-	for( AkUInt32 pending : m_pendingRequests )
+	return m_requestCount > 0;
+}
+
+void AudJobWorkerPool::PushRequestLocked( AkJobType jobType )
+{
+	if( m_requestCount == m_requests.size() )
 	{
-		if( pending > 0 )
+		// Only if Wwise asks for more workers at once than uMaxActiveWorkers. Grow rather than drop the request,
+		// since Wwise expects every request to be served.
+		std::vector<AkJobType> grown( std::max<size_t>( m_requests.size() * 2, AK_NUM_JOB_TYPES ) );
+		for( size_t i = 0; i < m_requestCount; ++i )
 		{
-			return true;
+			grown[i] = m_requests[( m_requestHead + i ) % m_requests.size()];
 		}
+		m_requests.swap( grown );
+		m_requestHead = 0;
 	}
-	return false;
+	m_requests[( m_requestHead + m_requestCount ) % m_requests.size()] = jobType;
+	++m_requestCount;
 }
 
 AkJobType AudJobWorkerPool::TakeRequestLocked()
 {
-	for( AkJobType jobType = 0; jobType < AK_NUM_JOB_TYPES; ++jobType )
+	if( m_requestCount == 0 )
 	{
-		if( m_pendingRequests[jobType] > 0 )
-		{
-			--m_pendingRequests[jobType];
-			return jobType;
-		}
+		AKASSERT( !"TakeRequestLocked called with no pending request" );
+		return AkJobType_Generic;
 	}
-	AKASSERT( !"TakeRequestLocked called with no pending request" );
-	return AkJobType_Generic;
+	const AkJobType jobType = m_requests[m_requestHead];
+	m_requestHead = ( m_requestHead + 1 ) % m_requests.size();
+	--m_requestCount;
+	return jobType;
 }
