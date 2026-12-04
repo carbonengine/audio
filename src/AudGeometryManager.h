@@ -48,7 +48,7 @@ public:
 	/**
 	 * @brief Sends what changed since the last call, keeping only the instances nearest the listener in Wwise.
 	 *
-	 * @param listenerPosition Listener in trinity's space, or null to skip the distance limit.
+	 * @param listenerPosition Listener relative to the scene origin, or null to skip the distance limit.
 	 */
 	void Update( const SpatialAudioSettings& settings, const Vector3* listenerPosition );
 
@@ -64,6 +64,8 @@ public:
 	size_t GetTrianglesInWwise() const { return m_trianglesInWwise; }
 	/// Every instance trinity registered, in Wwise or not.
 	size_t GetInstancesRegistered() const { return m_instancesRegistered; }
+	/// Instance placements Wwise accepted since startup.
+	uint64_t GetInstanceSends() const { return m_instanceSends; }
 
 	/**
 	 * @brief Welds vertices that share a position and drops triangles Wwise can't use.
@@ -88,7 +90,9 @@ private:
 	{
 		uint64_t geometrySetId = 0;
 		Matrix transform;
+		float extent = 0.0f;
 		AkGeometryInstanceParams sent;
+		Matrix sentTransform;
 		bool inWwise = false;
 		bool dirty = false;
 		bool wanted = false;
@@ -129,7 +133,9 @@ private:
 	bool m_enableDiffractionOnBoundaryEdges;
 	bool m_solid;
 	bool m_portalSubtraction;
+	uint64_t m_placedOffsetGeneration;
 	bool m_statsDirty;
+	std::atomic<uint64_t> m_instanceSends;
 	std::atomic<size_t> m_setsInWwise;
 	std::atomic<size_t> m_instancesInWwise;
 	std::atomic<size_t> m_trianglesInWwise;

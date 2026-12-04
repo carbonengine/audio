@@ -4,6 +4,7 @@
 
 #include "Audio2.h"
 #include "AudParameter.h"
+#include "AudWorldFrame.h"
 #include "IPrioritizedObject.h"
 
 #include <atomic>
@@ -61,6 +62,9 @@ public:
 	unsigned int PostEventWithPcm( const std::wstring& eventName, const std::wstring& sourceName, const uint8_t* pcm, size_t pcmSize, int sampleRate, int channels );
 	// Register a game object in Wwise.
 	virtual void RegisterWwiseObject();
+	/// @brief Fills placement with the last placement in offset's frame and counts it as sent, when it was sent with an older offset.
+	/// @return True when placement was filled.
+	bool TakeStalePlacement( const AudWorldFrame::Offset& offset, AkSoundPosition& placement );
 	// Unregister a game object in Wwise.
 	void UnregisterWwiseObject();
 	// Seek on an event by using a percentage of its duration.
@@ -165,6 +169,14 @@ protected:
 	AudGameObjResource( AkGameObjectID gameObjID, IRoot* lockobj = NULL );
 	// Records a new parent orientation, resolves it against any authored rotation, and applies the result.
 	virtual int SetPlacementFromParent( const Vector3& front, const Vector3& top, const Vector3& position );
+	/// @brief Sends the last placement to Wwise again, if it has one.
+	void ResendPlacement();
+	/// @brief Sends a scene-relative placement to Wwise in Wwise's frame.
+	void SendPlacementToWwise( const Vector3& front, const Vector3& top, const Vector3& position );
+	/// @brief Converts a scene-relative placement to Wwise's frame.
+	AkSoundPosition ToWwisePlacement( const Vector3& front, const Vector3& top, const Vector3& position, const AkVector64& sceneToWwise ) const;
+	/// @brief Converts a right-handed placement to Wwise's left-handed one.
+	virtual void ConvertPlacementToWwise( AkSoundPosition& lh, const AkSoundPosition& rh ) const;
 	// Prepend an event prefix if one exists on the given event.
 	std::wstring PrepareEvent( const std::wstring& event, bool bypassPrefix );
 	// Propagate any wwise callbacks received for this game object.
@@ -198,6 +210,7 @@ protected:
 	BlueWeakRef<IRoot> m_parentBall;
 	Orientation m_parentOrientation;
 	Orientation m_effectiveOrientation;
+	uint64_t m_placedOffsetGeneration = 0;
 	Quaternion m_authoredRotation;
 	// Whether this game object is currently registered with Wwise.
 	bool m_gameObjRegistered;

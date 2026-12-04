@@ -135,6 +135,15 @@ public:
 	int GetGeometryInstancesInWwise() const;
 	int GetGeometryTrianglesInWwise() const;
 	int GetGeometryInstancesRegistered() const;
+	/// @brief Geometry instance placements Wwise accepted since startup.
+	uint64_t GetGeometryInstanceSends() const;
+
+	/// @brief How far the scene origin gets from Wwise's origin before Wwise's origin moves to it.
+	double GetWorldRebaseDistance() const;
+	/// @brief Sets how far the scene origin gets from Wwise's origin before Wwise's origin moves to it.
+	void SetWorldRebaseDistance( double distance );
+	/// @brief Times Wwise's origin moved to the scene origin.
+	uint64_t GetWorldRebases() const;
 
 	// Returns whether geometry or rooms need Wwise Spatial Audio.
 	bool UsesSpatialAudio() const;
@@ -255,6 +264,8 @@ private:
 	bool EnsureSpatialAudio();
 	// Tick handler
 	void Process();
+	/// @brief Sends game object placements to Wwise again when the scene-to-Wwise offset changed.
+	void FollowWorldFrame();
 	// Registers audio2 for the tick handler.
 	void RegisterForTicks();
 	// Update Carbon Audio's lifecycle state.
@@ -307,6 +318,9 @@ private:
 	//  Map of game objects, used to guard Wwise callbacks
 	std::unordered_map<AkGameObjectID, AudGameObjResource*> m_callbackGameObjects;
 	CcpMutex m_callbackGameObjectsMutex;
+
+	uint64_t m_placedOffsetGeneration;
+	std::vector<std::pair<AkGameObjectID, AkSoundPosition>> m_stalePlacements;
 
 	// A boolean for the state of the profiler capture
 	bool m_isProfilerCapturing;

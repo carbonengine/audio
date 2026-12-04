@@ -5,6 +5,7 @@
 
 #include "AudManager.h"
 #include "AudStaticDataRepository.h"
+#include "AudWorldFrame.h"
 #include "Vector3.h"
 #include "Utilities.h"
 #include "SoundPrioritization.h"
@@ -130,6 +131,52 @@ void AudGameObjResource::RegisterWwiseObject()
 		}
 		m_gameObjRegistered = true;
 	}
+}
+
+void AudGameObjResource::ResendPlacement()
+{
+	if( g_audioManager == nullptr || g_audioManager->GetState() != AudioState::Enabled || !m_gameObjRegistered
+		|| !IsUsableWorldPosition( m_position ) )
+	{
+		return;
+	}
+
+	SendPlacementToWwise( m_effectiveOrientation.front, m_effectiveOrientation.top, m_position );
+}
+
+bool AudGameObjResource::TakeStalePlacement( const AudWorldFrame::Offset& offset, AkSoundPosition& placement )
+{
+	if( m_placedOffsetGeneration == offset.generation || g_audioManager == nullptr || g_audioManager->GetState() != AudioState::Enabled
+		|| !m_gameObjRegistered || !IsUsableWorldPosition( m_position ) )
+	{
+		return false;
+	}
+
+	placement = ToWwisePlacement( m_effectiveOrientation.front, m_effectiveOrientation.top, m_position, offset.sceneToWwise );
+	m_placedOffsetGeneration = offset.generation;
+	return true;
+}
+
+AkSoundPosition AudGameObjResource::ToWwisePlacement( const Vector3& front, const Vector3& top, const Vector3& position, const AkVector64& sceneToWwise ) const
+{
+	AkSoundPosition rh;
+	rh.Set( Ak3DVector64( position.x + sceneToWwise.X, position.y + sceneToWwise.Y, position.z + sceneToWwise.Z ), MakeAkVector( front ), MakeAkVector( top ) );
+
+	AkSoundPosition lh;
+	ConvertPlacementToWwise( lh, rh );
+	return lh;
+}
+
+void AudGameObjResource::SendPlacementToWwise( const Vector3& front, const Vector3& top, const Vector3& position )
+{
+	const AudWorldFrame::Offset offset = AudWorldFrame::Get().GetOffset();
+	AK::SoundEngine::SetPosition( m_ID, ToWwisePlacement( front, top, position, offset.sceneToWwise ) );
+	m_placedOffsetGeneration = offset.generation;
+}
+
+void AudGameObjResource::ConvertPlacementToWwise( AkSoundPosition& lh, const AkSoundPosition& rh ) const
+{
+	RH2LH::convertEmitter( &lh, &rh );
 }
 
 void AudGameObjResource::UnregisterWwiseObject()
@@ -569,14 +616,7 @@ int AudGameObjResource::ApplyEffectivePlacement( const Vector3& front, const Vec
 
 	if( g_audioManager != nullptr && g_audioManager->GetState() == AudioState::Enabled && m_gameObjRegistered )
 	{
-		AkSoundPosition tmp;
-		tmp.Set( MakeAkVector( position ), MakeAkVector( corrected.front ), MakeAkVector( corrected.top ) );
-
-		// all vectors come in RH, but WWISE is LH, so convert
-		AkSoundPosition soundPosLH;
-		RH2LH::convertEmitter( &soundPosLH, &tmp );
-
-		AK::SoundEngine::SetPosition( m_ID, soundPosLH );
+		SendPlacementToWwise( corrected.front, corrected.top, position );
 		g_audioManager->GetRoomManager().UpdateGameObjectPosition( m_ID, position );
 	}
 	return AK_Success;

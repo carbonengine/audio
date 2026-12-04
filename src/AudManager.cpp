@@ -32,6 +32,7 @@
 #include "AudGeometryManager.h"
 #include "AudSettings.h"
 #include "AudStaticDataRepository.h"
+#include "AudWorldFrame.h"
 #include "LogBridge.h"
 
 #ifndef AK_OPTIMIZED
@@ -73,6 +74,7 @@ AudManager::AudManager( IRoot* lockobj ) :
 	m_moniteredParametersMapMutex( "AudManager", "m_monitoredParametersMapMutex" ),
 	m_soundBankMutex( "AudManager", "m_soundBankMutex" ),
 	m_callbackGameObjectsMutex( "AudManager", "m_callbackGameObjectsMutex" ),
+	m_placedOffsetGeneration( AudWorldFrame::Get().GetOffset().generation ),
 	m_isProfilerCapturing( false ),
 #ifndef AK_OPTIMIZED
 	m_resourceMonitorCallbackRegistered( false ),
@@ -113,6 +115,8 @@ void AudManager::Process()
 
 	if( state == AudioState::Enabled )
 	{
+		FollowWorldFrame();
+
 		if( m_soundPrioritization->GetAudioCullingEnabled() )
 		{
 			m_soundPrioritization->CullAudio();
@@ -541,6 +545,54 @@ int AudManager::GetGeometryTrianglesInWwise() const
 int AudManager::GetGeometryInstancesRegistered() const
 {
 	return static_cast<int>( AudGeometryManager::Get().GetInstancesRegistered() );
+}
+
+uint64_t AudManager::GetGeometryInstanceSends() const
+{
+	return AudGeometryManager::Get().GetInstanceSends();
+}
+
+double AudManager::GetWorldRebaseDistance() const
+{
+	return AudWorldFrame::Get().GetRebaseDistance();
+}
+
+void AudManager::SetWorldRebaseDistance( double distance )
+{
+	AudWorldFrame::Get().SetRebaseDistance( distance );
+}
+
+uint64_t AudManager::GetWorldRebases() const
+{
+	return AudWorldFrame::Get().GetOffset().rebaseCount;
+}
+
+void AudManager::FollowWorldFrame()
+{
+	const AudWorldFrame::Offset offset = AudWorldFrame::Get().GetOffset();
+	if( offset.generation == m_placedOffsetGeneration )
+	{
+		return;
+	}
+	m_placedOffsetGeneration = offset.generation;
+
+	m_stalePlacements.clear();
+	{
+		CcpAutoMutex lock( m_callbackGameObjectsMutex );
+		for( const auto& entry : m_callbackGameObjects )
+		{
+			AkSoundPosition placement;
+			if( entry.second->TakeStalePlacement( offset, placement ) )
+			{
+				m_stalePlacements.emplace_back( entry.first, placement );
+			}
+		}
+	}
+
+	for( const auto& stale : m_stalePlacements )
+	{
+		AK::SoundEngine::SetPosition( stale.first, stale.second );
+	}
 }
 
 bool AudManager::UsesSpatialAudio() const

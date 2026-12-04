@@ -39,6 +39,7 @@ void AudListener::RegisterWwiseObject()
 
 			m_gameObjRegistered = true;
 			RegisterWithSpatialAudio();
+			ResendPlacement();
 		}
 	}
 	else
@@ -60,21 +61,19 @@ int AudListener::SetPlacementFromParent( const Vector3& front, const Vector3& to
 {
 	if( g_audioManager != nullptr && g_audioManager->GetState() != AudioState::Uninitialized )
 	{
+		const Orientation corrected = Orthonormalize( front, top );
 		m_position = position;
+		m_effectiveOrientation = corrected;
 		if( m_gameObjRegistered )
 		{
-			const Orientation corrected = Orthonormalize( front, top );
-
-			AkSoundPosition tmp;
-			tmp.Set( MakeAkVector( position ), MakeAkVector( corrected.front ), MakeAkVector( corrected.top ) );
-
-			// all vectors come in RH, but WWISE is LH, so convert
-			AkSoundPosition soundPosLH;
-			RH2LH::convertListener( &soundPosLH, &tmp );
-
-			AK::SoundEngine::SetPosition( m_ID, soundPosLH );
+			SendPlacementToWwise( corrected.front, corrected.top, position );
 			g_audioManager->GetRoomManager().UpdateGameObjectPosition( m_ID, position );
 		}
 	}
 	return AK_Success;
+}
+
+void AudListener::ConvertPlacementToWwise( AkSoundPosition& lh, const AkSoundPosition& rh ) const
+{
+	RH2LH::convertListener( &lh, &rh );
 }
