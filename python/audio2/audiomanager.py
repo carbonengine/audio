@@ -12,7 +12,7 @@ AUDIO_STATE_ENABLED = 2
 
 class AudioManager(object):
     """Wrapper for Carbon Audio's AudManager class. Provides an easier entry point into CarbonAudio and gives some additional helper methods for loading/unloading SoundBanks.""" 
-    def __init__(self, baseSoundbankPath, languageDirectory, applicationName, stereoAudioDeviceName="", spatialAudioDeviceName="", spatialAudioEnabled=True, jobWorkerThreads=0):
+    def __init__(self, baseSoundbankPath, languageDirectory, applicationName, stereoAudioDeviceName="", spatialAudioDeviceName="", spatialAudioEnabled=True, jobWorkerThreads=0, samplesPerFrame=0):
         """
         :param baseSoundbankPath: The base SoundBank blue path where all SoundBanks are kept. This path must have been  registered 
                                   as a path using blue.SetSearchPath() and this must follow the blue path convention 
@@ -38,6 +38,9 @@ class AudioManager(object):
                                  audio frame over several cores. Defaults to 0, where all audio is processed on the audio thread. Capped at 8
                                  and at one less than the machine's logical cores.
         :type jobWorkerThreads: int
+        :param samplesPerFrame: An optional parameter for how many samples Wwise renders in each audio frame: 256, 512, 1024 or 2048.
+                                Defaults to 0, which keeps Carbon Audio's default of 1024.
+        :type samplesPerFrame: int
         """
         self.defaultSoundBanks = []
         self.manager = audio2.GetOrCreateManager()
@@ -52,7 +55,8 @@ class AudioManager(object):
             stereoAudioDeviceName=stereoAudioDeviceName, 
             spatialAudioDeviceName=spatialAudioDeviceName,
             spatialAudioEnabled=spatialAudioEnabled,
-            jobWorkerThreads=jobWorkerThreads
+            jobWorkerThreads=jobWorkerThreads,
+            samplesPerFrame=samplesPerFrame
         )
         self.manager.UpdateSettings(self.settings)
 
@@ -253,7 +257,7 @@ class AudioManager(object):
         """Returns the current state of the profiling capture."""
         return self.manager.IsProfilerCapturing()
 
-    def _CreateAudioSettings(self, baseSoundbankPath, language, applicationName, stereoAudioDeviceName="", spatialAudioDeviceName="", spatialAudioEnabled=True, jobWorkerThreads=0):
+    def _CreateAudioSettings(self, baseSoundbankPath, language, applicationName, stereoAudioDeviceName="", spatialAudioDeviceName="", spatialAudioEnabled=True, jobWorkerThreads=0, samplesPerFrame=0):
         """Create audio settings to be used by CarbonAudio.
 
         :param baseSoundbankPath: The base SoundBank blue path where all SoundBanks are kept. This path must have been  registered 
@@ -280,6 +284,9 @@ class AudioManager(object):
                                  audio frame over several cores. Defaults to 0, where all audio is processed on the audio thread. Capped at 8
                                  and at one less than the machine's logical cores.
         :type jobWorkerThreads: int
+        :param samplesPerFrame: An optional parameter for how many samples Wwise renders in each audio frame: 256, 512, 1024 or 2048.
+                                Defaults to 0, which keeps Carbon Audio's default of 1024.
+        :type samplesPerFrame: int
         :return: An audio2.AudSettings instance with the given values.
         """
         settings = audio2.AudSettings()
@@ -291,6 +298,9 @@ class AudioManager(object):
         # Left alone when off, so this wrapper keeps working with a Carbon Audio binary from before the setting existed.
         if jobWorkerThreads:
             settings.jobWorkerThreads = jobWorkerThreads
+
+        if samplesPerFrame:
+            settings.samplesPerFrame = samplesPerFrame
 
         if stereoAudioDeviceName:
             settings.stereoAudioDeviceName = stereoAudioDeviceName
