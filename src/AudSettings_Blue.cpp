@@ -63,5 +63,13 @@ const Be::ClassInfo* AudSettings::ExposeToBlue()
 			"Read when Carbon Audio initializes.",
 			Be::READWRITE
 		)
+		MAP_ATTRIBUTE(
+			"samplesPerFrame",
+			m_samplesPerFrame,
+			"Samples Wwise renders in each audio frame: 256, 512, 1024 or 2048. 1024, the default, is 21.3 ms at 48 kHz. "
+			"Fewer samples lower the latency but run Spatial Audio's ray tracing more often, which costs CPU. "
+			"Any other value falls back to 1024. Read when Carbon Audio initializes.",
+			Be::READWRITE
+		)
 	EXPOSURE_END()
 }

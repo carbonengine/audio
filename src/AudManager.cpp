@@ -220,6 +220,7 @@ void AudManager::Terminate()
 		CCP_LOG_CH( s_ch, "Wwise job worker threads stopped." );
 	}
 	m_jobWorkersActive = 0;
+	m_samplesPerFrame = 0;
 
 	// Terminate the streaming manager
 	m_lowLevelIO.Term();
@@ -391,6 +392,15 @@ bool AudManager::InitSound()
 	AK::SoundEngine::GetDefaultInitSettings( initSettings );
 	AK::SoundEngine::GetDefaultPlatformInitSettings( platformInitSettings );
 	initSettings.uCommandQueueSize = 512000;
+	initSettings.uNumSamplesPerFrame = AudSettings::DEFAULT_SAMPLES_PER_FRAME;
+	if( IsSupportedSamplesPerFrame( m_settings->m_samplesPerFrame ) )
+	{
+		initSettings.uNumSamplesPerFrame = static_cast<AkUInt32>( m_settings->m_samplesPerFrame );
+	}
+	else
+	{
+		CCP_LOGWARN_CH( s_ch, "Wwise cannot render %d samples per audio frame, it renders %u instead.", m_settings->m_samplesPerFrame, initSettings.uNumSamplesPerFrame );
+	}
 #ifndef AK_OPTIMIZED
 	initSettings.fnProfilerPopTimer = AkPlatformProfilerPopTimer;
 	initSettings.fnProfilerPushTimer = AkPlatformProfilerPushTimer;
@@ -436,6 +446,8 @@ bool AudManager::InitSound()
 			CCP_LOGERR( "Failed to initialize Wwise Sound Engine" );
 			return false;
 		}
+		m_samplesPerFrame = static_cast<int>( initSettings.uNumSamplesPerFrame );
+		CCP_LOG_CH( s_ch, "Wwise renders %d samples per audio frame.", m_samplesPerFrame );
 		m_jobWorkersActive = GetJobWorkerThreadCount();
 		if( m_jobWorkersActive > 0 )
 		{
@@ -1603,6 +1615,16 @@ int AudManager::GetJobWorkersActive() const
 long long AudManager::GetJobWorkerRequestsServed() const
 {
 	return static_cast<long long>( m_jobWorkers.GetServedRequestCount() );
+}
+
+int AudManager::GetSamplesPerFrame() const
+{
+	return m_samplesPerFrame;
+}
+
+bool AudManager::IsSupportedSamplesPerFrame( int samplesPerFrame )
+{
+	return samplesPerFrame == 256 || samplesPerFrame == 512 || samplesPerFrame == 1024 || samplesPerFrame == 2048;
 }
 
 void AudManager::SetJobWorkersActive( int value )

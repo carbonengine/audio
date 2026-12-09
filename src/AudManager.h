@@ -201,6 +201,8 @@ public:
 	void SetJobWorkersActive( int value );
 	// Worker requests from Wwise that those threads have served since audio initialized.
 	long long GetJobWorkerRequestsServed() const;
+	// Samples Wwise renders in each audio frame. 0 before Wwise initializes.
+	int GetSamplesPerFrame() const;
 
 	bool GetAudioCullingEnabled() const;
 	bool GetAudioCullingEnabledProperty() const;
@@ -257,6 +259,8 @@ private:
 	bool InitMusic();
 	// Initializes Wwise's sound engine.
 	bool InitSound();
+	// Whether Wwise can render this many samples per audio frame: 256, 512, 1024 or 2048.
+	static bool IsSupportedSamplesPerFrame( int samplesPerFrame );
 	// Initializes Wwise Spatial Audio.
 	bool InitSpatialAudio();
 	// Initializes Spatial Audio if needed and registers the listener with it.
@@ -300,6 +304,7 @@ private:
 	LowLevelIOHook m_lowLevelIO;
 	AudJobWorkerPool m_jobWorkers;
 	int m_jobWorkersActive = 0;
+	int m_samplesPerFrame = 0;
 	// Initialization settings for Wwise
 	AudSettingsPtr m_settings;
 
