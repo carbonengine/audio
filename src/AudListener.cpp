@@ -59,18 +59,7 @@ void AudListener::RegisterWithSpatialAudio()
 
 int AudListener::SetPlacementFromParent( const Vector3& front, const Vector3& top, const Vector3& position )
 {
-	if( g_audioManager != nullptr && g_audioManager->GetState() != AudioState::Uninitialized )
-	{
-		const Orientation corrected = Orthonormalize( front, top );
-		m_position = position;
-		m_effectiveOrientation = corrected;
-		if( m_gameObjRegistered )
-		{
-			SendPlacementToWwise( corrected.front, corrected.top, position );
-			g_audioManager->GetRoomManager().UpdateGameObjectPosition( m_ID, position );
-		}
-	}
-	return AK_Success;
+	return ApplyEffectivePlacement( front, top, position );
 }
 
 void AudListener::ConvertPlacementToWwise( AkSoundPosition& lh, const AkSoundPosition& rh ) const

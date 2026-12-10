@@ -151,6 +151,8 @@ protected:
 	AudGameObjResource( AkGameObjectID gameObjID, IRoot* lockobj = NULL );
 	// Records a new parent orientation, resolves it against any authored rotation, and applies the result.
 	virtual int SetPlacementFromParent( const Vector3& front, const Vector3& top, const Vector3& position );
+	// Applies an already-resolved effective orientation to this game object and pushes it to Wwise.
+	int ApplyEffectivePlacement( const Vector3& front, const Vector3& top, const Vector3& position );
 	/// @brief Sends the last placement to Wwise again, if it has one.
 	void ResendPlacement();
 	/// @brief Sends a scene-relative placement to Wwise in Wwise's frame.
@@ -243,8 +245,6 @@ protected:
 	CcpMutex m_mutex;
 
 private:
-	// Applies an already-resolved effective orientation to this game object and pushes it to Wwise.
-	int ApplyEffectivePlacement( const Vector3& front, const Vector3& top, const Vector3& position );
 	bool HasAuthoredRotation() const;
 	Orientation GetEffectiveOrientation() const;
 	void RefreshPlacementFromRotation();
