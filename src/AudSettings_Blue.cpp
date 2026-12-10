@@ -55,5 +55,21 @@ const Be::ClassInfo* AudSettings::ExposeToBlue()
 			Be::READWRITE 
 		)
 		MAP_ATTRIBUTE("essentialPath", m_essentialPath, "The path for essential media.", Be::READWRITE )
+		MAP_ATTRIBUTE(
+			"jobWorkerThreads",
+			m_jobWorkerThreads,
+			"Threads that run Wwise's audio jobs next to its audio thread, so a busy audio frame is spread over several cores. "
+			"0, the default, processes all audio on the audio thread. Capped at 8 and at one less than the machine's logical cores. "
+			"Read when Carbon Audio initializes.",
+			Be::READWRITE
+		)
+		MAP_ATTRIBUTE(
+			"samplesPerFrame",
+			m_samplesPerFrame,
+			"Samples Wwise renders in each audio frame: 256, 512, 1024 or 2048. 1024, the default, is 21.3 ms at 48 kHz. "
+			"Fewer samples lower the latency but run Spatial Audio's ray tracing more often, which costs CPU. "
+			"Any other value falls back to 1024. Read when Carbon Audio initializes.",
+			Be::READWRITE
+		)
 	EXPOSURE_END()
 }

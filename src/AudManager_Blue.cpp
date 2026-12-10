@@ -75,6 +75,11 @@ const Be::ClassInfo* AudManager::ExposeToBlue()
 		MAP_PROPERTY( "worldRebaseDistance", GetWorldRebaseDistance, SetWorldRebaseDistance, "Distance in game units between the scene origin and Wwise's origin before Wwise's origin moves to the scene origin. 0 moves it every frame outside transit. Infinity never moves it.")
 		MAP_PROPERTY_READONLY( "worldRebases", GetWorldRebases, "Times Wwise's origin moved to the scene origin." )
 
+		MAP_PROPERTY_READONLY( "jobWorkerThreadCount", GetJobWorkerThreadCount, "Threads running Wwise's audio jobs next to its audio thread. 0 when AudSettings.jobWorkerThreads left them off." )
+		MAP_PROPERTY_READONLY( "jobWorkerRequestsServed", GetJobWorkerRequestsServed, "Worker requests from Wwise that the job worker threads have served since audio initialized. Stays 0 while jobWorkerThreadCount is 0." )
+		MAP_PROPERTY( "jobWorkersActive", GetJobWorkersActive, SetJobWorkersActive, "How many of the job worker threads Wwise may use at once [1-jobWorkerThreadCount]. Has no effect while jobWorkerThreadCount is 0." )
+		MAP_PROPERTY_READONLY( "samplesPerFrame", GetSamplesPerFrame, "Samples Wwise renders in each audio frame, from AudSettings.samplesPerFrame. 0 before Wwise initializes." )
+
 		// Obstruction / occlusion
 		MAP_PROPERTY( "obstructionOcclusionEnabled", GetObstructionOcclusionEnabled, SetObstructionOcclusionEnabled, "Enable or disable game-driven obstruction/occlusion processing. Disabling fades all values back to clear.")
 		MAP_PROPERTY( "obstructionOcclusionFadeRate", GetObstructionOcclusionFadeRate, SetObstructionOcclusionFadeRate, "How fast obstruction/occlusion values fade towards their targets, in units per second. 0 = instantaneous.")
@@ -276,6 +281,13 @@ const Be::ClassInfo* AudManager::ExposeToBlue()
 			"GetAwakeEmitters",
 			GetAwakeAudioEmitters,
 			"Exposes the audio emitters that are currently awake (not culled) in the sound prioritization system. Built-in system objects (UI, music, listener) are not included."
+		)
+		MAP_METHOD_AND_WRAP
+		(
+			"GetHeldPcmSourceCount",
+			GetHeldPcmSourceCount,
+			"How many in-memory PCM buffers sent with SendEventWithPcm are held because their events have not ended yet. For tests and debugging.\n"
+			":return: The number of held buffers."
 		)
 		MAP_METHOD_AND_WRAP
 		(

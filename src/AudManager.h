@@ -11,6 +11,8 @@
 #include "SpatialAudioSettings.h"
 #include "AudObstructionOcclusion.h"
 #include "AudRoomManager.h"
+#include "AudJobWorkerPool.h"
+#include "AudPcmSource.h"
 #include "LowLevelIO/LowLevelIOHook.h"
 #include <atomic>
 #include <memory>
@@ -152,6 +154,10 @@ public:
 	bool AreRoomsReady() const;
 	// Returns the room manager.
 	AudRoomManager& GetRoomManager() { return *m_roomManager; }
+	// Returns the store of WEMs that in-memory External Sources are playing from.
+	AudPcmSourceBuffers& GetPcmSourceBuffers() { return m_pcmSourceBuffers; }
+	// How many in-memory PCM WEMs are held for events that have not ended yet. For tests and debugging.
+	unsigned int GetHeldPcmSourceCount();
 	// Set a single line-of-sight blockage ratio for an emitter [0.0, 1.0]. 0 = clear line of sight.
 	bool SetEmitterLineOfSightBlockage( AkGameObjectID emitterID, float blockage );
 	// Current, mid-fade occlusion value for an emitter. 0.0 if the emitter is clear or not tracked.
@@ -197,6 +203,15 @@ public:
 	AKRESULT StopProfilerCapture();
 	// Returns state of the profiler capture
 	bool IsProfilerCapturing() const;
+	// Threads running Wwise's audio jobs next to its audio thread. 0 when AudSettings left them off.
+	int GetJobWorkerThreadCount() const;
+	// How many of those threads Wwise may use at once, 1 to the thread count.
+	int GetJobWorkersActive() const;
+	void SetJobWorkersActive( int value );
+	// Worker requests from Wwise that those threads have served since audio initialized.
+	long long GetJobWorkerRequestsServed() const;
+	// Samples Wwise renders in each audio frame. 0 before Wwise initializes.
+	int GetSamplesPerFrame() const;
 
 	bool GetAudioCullingEnabled() const;
 	bool GetAudioCullingEnabledProperty() const;
@@ -253,6 +268,8 @@ private:
 	bool InitMusic();
 	// Initializes Wwise's sound engine.
 	bool InitSound();
+	// Whether Wwise can render this many samples per audio frame: 256, 512, 1024 or 2048.
+	static bool IsSupportedSamplesPerFrame( int samplesPerFrame );
 	// Initializes Wwise Spatial Audio.
 	bool InitSpatialAudio();
 	// Initializes Spatial Audio if needed and registers the listener with it.
@@ -296,6 +313,9 @@ private:
 	CcpMutex m_soundBankMutex;
 	// low level IO hook for Wwise
 	LowLevelIOHook m_lowLevelIO;
+	AudJobWorkerPool m_jobWorkers;
+	int m_jobWorkersActive = 0;
+	int m_samplesPerFrame = 0;
 	// Initialization settings for Wwise
 	AudSettingsPtr m_settings;
 
@@ -307,6 +327,8 @@ private:
 	SpatialAudioSettings* m_spatialAudioSettings;
 	std::unique_ptr<AudObstructionOcclusion> m_obstructionOcclusion;
 	std::unique_ptr<AudRoomManager> m_roomManager;
+	// WEMs played by in-memory External Sources, held until their events end.
+	AudPcmSourceBuffers m_pcmSourceBuffers;
 
 	//  Map of game objects, used to guard Wwise callbacks
 	std::unordered_map<AkGameObjectID, AudGameObjResource*> m_callbackGameObjects;

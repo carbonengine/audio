@@ -42,9 +42,11 @@ ccp_add_library(CarbonAudio SHARED
 	src/AudEventKey.cpp
 	src/AudEventKey_Blue.cpp
 	src/AudGameObjResource.cpp
+	src/AudPcmSource.cpp
 	src/AudGeometry.cpp
 	src/AudGeometryManager.cpp
 	src/AudGeometry_Blue.cpp
+	src/AudJobWorkerPool.cpp
     src/AudObstructionOcclusion.cpp
 	src/AudPortal.cpp
 	src/AudPortal_Blue.cpp
@@ -83,6 +85,7 @@ target_sources(CarbonAudio PRIVATE
 	src/AudEventCurve.h
 	src/AudEventKey.h
 	src/AudGameObjResource.h
+	src/AudPcmSource.h
 	src/Audio2.h
 	src/AudioCurveSetDriver.h
 	src/AudioInputMgr.h
@@ -96,6 +99,7 @@ target_sources(CarbonAudio PRIVATE
 	src/AudMusicPlayer.h
 	src/AudGeometry.h
 	src/AudGeometryManager.h
+	src/AudJobWorkerPool.h
     src/AudObstructionOcclusion.h
 	src/AudPortal.h
 	src/AudRoom.h

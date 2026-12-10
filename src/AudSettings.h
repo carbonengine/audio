@@ -9,6 +9,8 @@ BLUE_CLASS( AudSettings ) : public IRoot
 public:
 	EXPOSE_TO_BLUE();
 
+	static constexpr int DEFAULT_SAMPLES_PER_FRAME = 1024;
+
 #if _WIN32
 	bool m_spatialAudioEnabled = true;
 	std::wstring m_audioSrcPath = L"Media";
@@ -27,6 +29,8 @@ public:
 	std::string m_spatialAudioDeviceName = "System";
 #endif
 	std::string m_applicationName = "Eve Online";
+	int m_jobWorkerThreads = 0;
+	int m_samplesPerFrame = DEFAULT_SAMPLES_PER_FRAME;
 };
 
 
