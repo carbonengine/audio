@@ -161,6 +161,9 @@ private:
 
 	/// Last parameters sent to Wwise.
 	AkRoomParams m_sentRoomParams;
+	AkGeometryInstanceParams m_sentInstanceParams;
+	AkGeometryInstanceParams m_refusedInstanceParams;
+	bool m_instanceRefused = false;
 	std::string m_sentName;
 
 	/// Room tone state, owned by AudRoomManager.

@@ -24,10 +24,14 @@ public:
 	EXPOSE_TO_BLUE();
 
 	void RegisterWwiseObject() override;
+	/// @brief Places the listener without authored rotation.
 	int SetPlacementFromParent( const Vector3& front, const Vector3& top, const Vector3& position ) override;
 
 	/// Registers the listener with Wwise Spatial Audio if both are initialized.
 	void RegisterWithSpatialAudio();
+
+protected:
+	void ConvertPlacementToWwise( AkSoundPosition& lh, const AkSoundPosition& rh ) const override;
 };
 
 TYPEDEF_BLUECLASS( AudListener );
