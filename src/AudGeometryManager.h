@@ -14,6 +14,7 @@
 #include <CcpMutex.h>
 
 #include <atomic>
+#include <functional>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -66,6 +67,15 @@ public:
 	size_t GetInstancesRegistered() const { return m_instancesRegistered; }
 	/// Instance placements Wwise accepted since startup.
 	uint64_t GetInstanceSends() const { return m_instanceSends; }
+
+	typedef std::function<void( uint64_t geometrySetId,
+								const Mesh& mesh,
+								const AkGeometryInstanceParams& placement )> InstanceVisitor;
+	/// For debug drawing. Calls visitor under the lock for each instance in Wwise within radius of
+	/// center, with the placement Wwise last got for it.
+	void ForEachInstanceInWwise( const Vector3& center,
+								 float radius,
+								 const InstanceVisitor& visitor );
 
 	/**
 	 * @brief Welds vertices that share a position and drops triangles Wwise can't use.

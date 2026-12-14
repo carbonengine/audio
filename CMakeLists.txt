@@ -53,6 +53,7 @@ ccp_add_library(CarbonAudio SHARED
 	src/AudRoom.cpp
 	src/AudRoom_Blue.cpp
 	src/AudRoomManager.cpp
+	src/AudSpatialAudioDebug.cpp
 	src/AudUnitBox.cpp
 	src/AudWorld.cpp
 	src/AudWorld_Blue.cpp
@@ -104,6 +105,7 @@ target_sources(CarbonAudio PRIVATE
 	src/AudPortal.h
 	src/AudRoom.h
 	src/AudRoomManager.h
+	src/AudSpatialAudioDebug.h
 	src/AudUnitBox.h
 	src/AudWorld.h
 	src/AudWorldFrame.h

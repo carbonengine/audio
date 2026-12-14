@@ -56,6 +56,18 @@ public:
 		return position.IsFinite() ? position : Ak3DVector64( 0.0, 0.0, 0.0 );
 	}
 
+	/// A left-handed Wwise position made right-handed and moved back by offset: the inverse of
+	/// convertPosition.
+	static AkVector64 convertPositionToScene( const AkVector64& wwisePosition,
+											  const AkVector64& offset )
+	{
+		AkVector64 scenePosition;
+		scenePosition.X = wwisePosition.X - offset.X;
+		scenePosition.Y = wwisePosition.Y - offset.Y;
+		scenePosition.Z = -wwisePosition.Z - offset.Z;
+		return scenePosition;
+	}
+
 	/// A right-handed transform made left-handed, with its translation moved by offset in double precision.
 	static AkWorldTransform convertTransform( const Matrix& matrix, const AkVector64& offset )
 	{

@@ -250,6 +250,10 @@ public:
 			}
 		} );
 	}
+	/// AudSpatialAudioDebug::GetSoundPaths, for debug drawing.
+	std::vector<std::vector<double>> DebugGetSoundPaths();
+	/// AudSpatialAudioDebug::GetGeometryEdges, for debug drawing.
+	std::vector<double> DebugGetGeometryEdges( float x, float y, float z, float radius );
 #ifndef AK_OPTIMIZED
 	// Get the event name for the given playingID and emitter.
 	const std::wstring GetEventName( AkGameObjectID emitterID, AkPlayingID playingID );
