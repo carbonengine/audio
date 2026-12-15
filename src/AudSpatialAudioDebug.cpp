@@ -20,6 +20,7 @@
 namespace
 {
 	constexpr AkUInt32 MAX_PATHS_PER_EMITTER = 8;
+	constexpr AkUInt32 MAX_NODES_PER_PATH = AkDiffractionPathInfo::kMaxNodes;
 	/// Emitters with several positions are queried at their first.
 	constexpr AkUInt32 FIRST_POSITION = 0;
 	constexpr AkUInt32 PLAYING_FLAG = 1;
@@ -120,7 +121,7 @@ void AudSpatialAudioDebug::AppendSoundPaths( const AwakeEmitter& emitter,
 	{
 		const AkDiffractionPathInfo& path = paths[pathIndex];
 		const AkUInt32 nodeCount = std::min<AkUInt32>( path.nodeCount,
-													   AkDiffractionPathInfo::kMaxNodes );
+													   MAX_NODES_PER_PATH );
 		std::vector<double> row = StartPathRow( emitterValues,
 												path.diffraction,
 												path.transmissionLoss,
