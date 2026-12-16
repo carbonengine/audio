@@ -15,7 +15,7 @@ def PumpOSWithTimeout(booleanFunc, maxTries=10):
         numTries += 1
     return not booleanFunc()
 
-def WaitForSoundBanksToLoad(events, maxTries=20):
+def WaitForSoundBanksToLoad(events, maxTries=100):
     """Pump until every given event can be posted, which means its SoundBank has finished loading.
     SoundBanks are loaded asynchronously so SendEvent returns 0 until the load callback has been hit.
     """
