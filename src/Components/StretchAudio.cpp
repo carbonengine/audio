@@ -37,6 +37,8 @@ StretchAudio::StretchAudio( IRoot* lockobj ) :
 	m_outburstEvent( L"" ),
 	m_stretchEvent( L"" ),
 	m_shotMissedEvent( L"" ),
+	m_stopOutburstOnStop( true ),
+	m_stopImpactOnStop( true ),
 	m_shotMissed( false )
 {
 	Initialize();
@@ -191,11 +193,11 @@ void StretchAudio::Start()
 
 void StretchAudio::Stop()
 {
-	if ( nullptr != m_sourceEmitter )
+	if ( nullptr != m_sourceEmitter && m_stopOutburstOnStop )
 	{
 		m_sourceEmitter->StopAll();
 	}
-	if ( nullptr != m_destEmitter)
+	if ( nullptr != m_destEmitter && m_stopImpactOnStop )
 	{
 		m_destEmitter->StopAll();
 	}

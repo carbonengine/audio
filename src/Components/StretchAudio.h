@@ -53,6 +53,10 @@ protected:
 	AudEmitterPtr m_sourceEmitter;
 	AudEmitterPtr m_destEmitter;
 	AudEmitterPtr m_stretchEmitter;
+	/// Stop() stops the source emitter's events. Off, the outburst plays to its end.
+	bool m_stopOutburstOnStop;
+	/// Stop() stops the destination emitter's events. Off, the impact plays to its end.
+	bool m_stopImpactOnStop;
 private:
 	bool m_shotMissed;
     AudListenerPtr m_listener;
