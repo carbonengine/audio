@@ -34,6 +34,7 @@
 #include "AudEmitter.h"
 #include "AudGeometryManager.h"
 #include "AudSettings.h"
+#include "AudSpatialAudioDebug.h"
 #include "AudStaticDataRepository.h"
 #include "AudWorldFrame.h"
 #include "LogBridge.h"
@@ -1470,6 +1471,17 @@ std::vector<AudGameObjResource*> AudManager::GetAwakeAudioEmitters()
 	ForEachAwakeAudioEmitter( [&result]( AudGameObjResource* emitter ) { result.push_back( emitter ); } );
 	return result;
 }
+
+std::vector<std::vector<double>> AudManager::DebugGetSoundPaths()
+{
+	return AudSpatialAudioDebug::GetSoundPaths( *this );
+}
+
+std::vector<double> AudManager::DebugGetGeometryEdges( float x, float y, float z, float radius )
+{
+	return AudSpatialAudioDebug::GetGeometryEdges( *this, Vector3( x, y, z ), radius );
+}
+
 // Callback from Wwise to use for tracking performance of the sound engine. This is called when a timer stops. Only applicable in Profile or Debug Wwise flavors.
 void AudManager::AkPlatformProfilerPopTimer()
 {

@@ -66,6 +66,31 @@ class AudioManager(object):
             self.defaultSoundBanks.append(soundBankName)
             self.LoadSoundBank(soundBankName)
 
+    def DebugGetGeometryEdges(self, x, y, z, radius):
+        """Get the edges Wwise diffracts sound on in its geometry near a point. For debug drawing only.
+
+        :param x: X of the point, in scene coordinates.
+        :type x: float
+        :param y: Y of the point, in scene coordinates.
+        :type y: float
+        :param z: Z of the point, in scene coordinates.
+        :type z: float
+        :param radius: How far from the point to look, in game units.
+        :type radius: float
+        :return: x, y, z of both ends of each edge in scene coordinates, six values per edge. Empty when diffraction is off.
+        """
+        return self.manager.DebugGetGeometryEdges(x, y, z, radius)
+
+    def DebugGetSoundPaths(self):
+        """Get the paths Wwise found from each awake emitter to the listener. For debug drawing only.
+
+        :return: One list per path: emitter id, emitter x, y, z, the listener x, y, z the path was found from, flags (1: playing,
+                 2: listener in range), diffraction (0 to 1), transmission loss (0 to 1), gain and node count, then x, y, z and
+                 through a portal (1 or 0) for each node, nearest the listener first. Positions are in scene coordinates.
+                 An emitter Wwise has no path for gets one list with a node count of -1.
+        """
+        return self.manager.DebugGetSoundPaths()
+
     def Disable(self):
         """Disable the audio manager and unload all SoundBanks from memory."""
         self.banksWaitingToLoad = set(self.GetLoadedSoundBanks())

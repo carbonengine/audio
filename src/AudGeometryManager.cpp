@@ -720,3 +720,38 @@ void AudGeometryManager::UpdateStatsLocked()
 	CCP_STATS_SET( geometryInstances, instances );
 	CCP_STATS_SET( geometryTriangles, triangles );
 }
+
+void AudGeometryManager::ForEachInstanceInWwise( const Vector3& center,
+												 float radius,
+												 const InstanceVisitor& visitor )
+{
+	CcpAutoMutex lock( m_mutex );
+	for( const auto& entry : m_instances )
+	{
+		const Instance& instance = entry.second;
+		if( !instance.inWwise )
+		{
+			continue;
+		}
+
+		const auto setIt = m_sets.find( instance.geometrySetId );
+		if( setIt == m_sets.end() )
+		{
+			continue;
+		}
+
+		float largestScale;
+		if( !IsUsableTransform( instance.sentTransform, largestScale ) )
+		{
+			continue;
+		}
+
+		const Mesh& mesh = setIt->second.mesh;
+		if( DistanceToBounds( instance.sentTransform, mesh, largestScale, center ) > radius )
+		{
+			continue;
+		}
+
+		visitor( instance.geometrySetId, mesh, instance.sent );
+	}
+}

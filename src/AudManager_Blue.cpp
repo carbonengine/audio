@@ -291,6 +291,35 @@ const Be::ClassInfo* AudManager::ExposeToBlue()
 		)
 		MAP_METHOD_AND_WRAP
 		(
+			"DebugGetSoundPaths",
+			DebugGetSoundPaths,
+			"For debug drawing only. The sound paths Wwise Spatial Audio has from each awake emitter to the listener. "
+			"Takes the sound engine's lock once per emitter.\n"
+			":return: One list per path: emitter id, emitter x, y, z, the listener x, y, z the path was found from, "
+			"flags (1: playing, 2: listener in range), diffraction (0 to 1), transmission loss (0 to 1), gain and node count, "
+			"then x, y, z and through a portal (1 or 0) for each node, nearest the listener first. "
+			"Positions are in scene coordinates. "
+			"An emitter Wwise has no path for gets one list with a node count of -1. It has a clear line to the listener, "
+			"the listener is out of its range, or no portal reaches it. "
+			"Wwise returns one path with 0 nodes when the emitter is in the listener's room without a line of sight, "
+			"and is out of range or diffracted past 1. "
+			"Each emitter has at most 8 paths. Emitters Wwise doesn't know are left out."
+		)
+		MAP_METHOD_AND_WRAP
+		(
+			"DebugGetGeometryEdges",
+			DebugGetGeometryEdges,
+			"For debug drawing only. The edges Wwise diffracts sound on in its geometry near a point, placed as Wwise "
+			"places them. The list is empty when diffraction is off. It has edges of a single triangle only when "
+			"diffraction on boundary edges is on. Takes the geometry manager's lock.\n"
+			":param x: X of the point, in scene coordinates.\n"
+			":param y: Y of the point, in scene coordinates.\n"
+			":param z: Z of the point, in scene coordinates.\n"
+			":param radius: How far from the point to look, in game units.\n"
+			":return: x, y, z of both ends of each edge in scene coordinates, six values per edge."
+		)
+		MAP_METHOD_AND_WRAP
+		(
 			"StartProfilerCapture",
 			StartProfilerCapture,
 			"Starts recording the sound engine profiling information into a file."
