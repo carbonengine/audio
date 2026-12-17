@@ -52,7 +52,7 @@ SpatialAudioSettings::SpatialAudioSettings()
 	, m_enableDiffraction( true )
 	, m_enableDiffractionOnBoundaryEdges( false )
 	, m_geometrySolid( false )
-	, m_geometryPortalSubtraction( false )
+	, m_geometryPortalSubtraction( true )
 	, m_geometryMaxDistance( 0.0f )
 	, m_geometryMaxTriangles( 4000 )
 {

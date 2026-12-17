@@ -137,9 +137,8 @@ public:
 	bool GetGeometrySolid() const;
 	void SetGeometrySolid( bool value );
 
-	/// Live. Whether portals cut openings in the meshes they overlap. Off by default: Wwise re-cuts every mesh
-	/// a portal overlaps each time it rebuilds portal visibility, which takes long with big meshes.
-	/// Turn it on when a portal sits in a mesh wall and sound has to pass through it.
+	/// Live. Whether portals cut openings in the meshes they overlap, so sound passes through a portal a mesh covers.
+	/// Wwise re-cuts every mesh a portal overlaps each time it rebuilds portal visibility, which costs more with big meshes.
 	bool GetGeometryPortalSubtraction() const;
 	void SetGeometryPortalSubtraction( bool value );
 
