@@ -32,6 +32,8 @@ class AudRoomManager
 public:
 	/// Room ID of the Wwise outdoor room.
 	static constexpr AkUInt64 OUTDOOR_ROOM_ID = AK_OUTDOORS_ROOM_ID;
+	/// Tags the geometry IDs of rooms so they can't collide with trinity's IDs.
+	static constexpr AkUInt64 ROOM_SPATIAL_ID_TAG = 1ull << 62;
 
 	explicit AudRoomManager( AudManager* audioManager );
 	~AudRoomManager();
@@ -153,7 +155,6 @@ private:
 		TrackedGameObject() : position( 0.0f, 0.0f, 0.0f ), roomID( 0 ), assigned( false ) {}
 	};
 
-	static constexpr AkUInt64 ROOM_SPATIAL_ID_TAG = 1ull << 62;
 	static constexpr AkUInt64 SHARED_CUBE_GEOMETRY_SET_ID = ROOM_SPATIAL_ID_TAG | 1ull;
 
 	/**
@@ -178,11 +179,18 @@ private:
 	void ReleaseSharedCubeGeometry();
 
 	/**
-	 * @brief Sets the outdoor room to no transmission loss and no reverb. Caller holds m_mutex.
+	 * @brief Sends the outdoor room with the outdoor reverb unless Wwise has it. Caller holds m_mutex.
 	 *
 	 * @return True when the outdoor room is set.
 	 */
 	bool EnsureOutdoorRoomConfigured();
+
+	/**
+	 * @brief Sends the outdoor room with no transmission loss and the given reverb. Caller holds m_mutex.
+	 *
+	 * @return True when Wwise accepted it.
+	 */
+	bool SendOutdoorRoomLocked( AkAuxBusID reverbAuxBus, float reverbLevel );
 
 	/**
 	 * @brief Sends one room. Caller holds m_mutex.
@@ -308,6 +316,9 @@ private:
 	std::unordered_map<AkGameObjectID, TrackedGameObject> m_trackedObjects;
 	bool m_cubeSent;
 	bool m_outdoorConfigured;
+	/// Outdoor reverb Wwise has while m_outdoorConfigured is set.
+	AkAuxBusID m_sentOutdoorReverbAuxBus;
+	float m_sentOutdoorReverbLevel;
 	/// Set when rooms changed, so Update() assigns game objects again.
 	bool m_assignmentsDirty;
 	uint64_t m_placedOffsetGeneration;

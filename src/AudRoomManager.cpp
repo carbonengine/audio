@@ -144,6 +144,8 @@ AudRoomManager::AudRoomManager( AudManager* audioManager ) :
 	m_audioManager( audioManager ),
 	m_cubeSent( false ),
 	m_outdoorConfigured( false ),
+	m_sentOutdoorReverbAuxBus( AK_INVALID_AUX_ID ),
+	m_sentOutdoorReverbLevel( 0.0f ),
 	m_assignmentsDirty( false ),
 	m_placedOffsetGeneration( 0 ),
 	m_roomsInWwise( 0 ),
@@ -217,6 +219,8 @@ void AudRoomManager::Update()
 	{
 		return;
 	}
+
+	EnsureOutdoorRoomConfigured();
 
 	if( m_pendingRoomTones > 0 )
 	{
@@ -359,14 +363,24 @@ void AudRoomManager::ReleaseSharedCubeGeometry()
 
 bool AudRoomManager::EnsureOutdoorRoomConfigured()
 {
-	if( m_outdoorConfigured )
+	const SpatialAudioSettings& settings = m_audioManager->GetSpatialAudioSettings();
+	const AkAuxBusID reverbAuxBus = settings.GetOutdoorReverbAuxBusId();
+	const float reverbLevel = settings.GetOutdoorReverbLevel();
+	if( m_outdoorConfigured && m_sentOutdoorReverbAuxBus == reverbAuxBus && m_sentOutdoorReverbLevel == reverbLevel )
 	{
 		return true;
 	}
 
+	m_outdoorConfigured = SendOutdoorRoomLocked( reverbAuxBus, reverbLevel );
+	return m_outdoorConfigured;
+}
+
+bool AudRoomManager::SendOutdoorRoomLocked( AkAuxBusID reverbAuxBus, float reverbLevel )
+{
 	AkRoomParams params;
 	params.TransmissionLoss = 0.0f;
-	params.ReverbAuxBus = AK_INVALID_AUX_ID;
+	params.ReverbAuxBus = reverbAuxBus;
+	params.ReverbLevel = reverbLevel;
 	params.RoomGameObj_KeepRegistered = false;
 	params.GeometryInstanceID = AkGeometryInstanceID();
 
@@ -376,8 +390,8 @@ bool AudRoomManager::EnsureOutdoorRoomConfigured()
 		CCP_LOGERR_CH( s_ch, "Failed to configure the outdoor room, AKRESULT: %d", result );
 		return false;
 	}
-
-	m_outdoorConfigured = true;
+	m_sentOutdoorReverbAuxBus = reverbAuxBus;
+	m_sentOutdoorReverbLevel = reverbLevel;
 	return true;
 }
 
@@ -667,8 +681,13 @@ void AudRoomManager::RemoveAllFromWwise()
 	if( AK::SoundEngine::IsInitialized() )
 	{
 		ReleaseSharedCubeGeometry();
+		if( m_outdoorConfigured )
+		{
+			SendOutdoorRoomLocked( AK_INVALID_AUX_ID, 0.0f );
+		}
 	}
 	m_cubeSent = false;
+	m_outdoorConfigured = false;
 }
 
 void AudRoomManager::ResendAll()

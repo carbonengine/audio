@@ -154,6 +154,8 @@ public:
 	bool AreRoomsReady() const;
 	// Returns the room manager.
 	AudRoomManager& GetRoomManager() { return *m_roomManager; }
+	// Returns the Spatial Audio settings.
+	const SpatialAudioSettings& GetSpatialAudioSettings() const { return *m_spatialAudioSettings; }
 	// Returns the store of WEMs that in-memory External Sources are playing from.
 	AudPcmSourceBuffers& GetPcmSourceBuffers() { return m_pcmSourceBuffers; }
 	// How many in-memory PCM WEMs are held for events that have not ended yet. For tests and debugging.
@@ -454,6 +456,8 @@ public:
 	DELEGATE_SA_GETTER( bool, GetGeometryPortalSubtraction )
 	DELEGATE_SA_GETTER( float, GetGeometryMaxDistance )
 	DELEGATE_SA_GETTER( int, GetGeometryMaxTriangles )
+	DELEGATE_SA_GETTER( std::string, GetOutdoorReverbAuxBus )
+	DELEGATE_SA_GETTER( float, GetOutdoorReverbLevel )
 
 	// Setters
 	DELEGATE_SA_SETTER( float, SetMovementThreshold )
@@ -484,6 +488,8 @@ public:
 	DELEGATE_SA_SETTER( bool, SetGeometryPortalSubtraction )
 	DELEGATE_SA_SETTER( float, SetGeometryMaxDistance )
 	DELEGATE_SA_SETTER( int, SetGeometryMaxTriangles )
+	DELEGATE_SA_SETTER( const std::string&, SetOutdoorReverbAuxBus )
+	DELEGATE_SA_SETTER( float, SetOutdoorReverbLevel )
 
 #undef DELEGATE_SA_GETTER
 #undef DELEGATE_SA_SETTER

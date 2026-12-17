@@ -12,9 +12,10 @@ void AudGeometry::SetGeometry(
 	uint64_t geometrySetId,
 	uint64_t instanceId,
 	const Tr2AudGeometryData& geometryData,
-	const Matrix& worldTransform )
+	const Matrix& worldTransform,
+	float transmissionLoss )
 {
-	AudGeometryManager::Get().SetGeometry( geometrySetId, instanceId, geometryData, worldTransform );
+	AudGeometryManager::Get().SetGeometry( geometrySetId, instanceId, geometryData, worldTransform, transmissionLoss );
 }
 
 void AudGeometry::SetGeometryTransform(

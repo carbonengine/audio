@@ -17,6 +17,8 @@ SETTINGS = (
     "adjacentRoomBleed",
     "transmissionOperation",
     "transmissionLoss",
+    "outdoorReverbAuxBus",
+    "outdoorReverbLevel",
 )
 
 
@@ -73,6 +75,9 @@ class TestSpatialAudioSettingsExposure(BaseAudio2TestClass):
 
         self.manager.adjacentRoomBleed = 0.0
         self.assertGreater(self.manager.adjacentRoomBleed, 0.0)
+
+        self.manager.outdoorReverbLevel = 2.0
+        self.assertEqual(self.manager.outdoorReverbLevel, 1.0)
 
     def test_live_settings_can_change_while_spatial_audio_runs(self):
         self.audioManager.Enable()
