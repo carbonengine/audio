@@ -37,6 +37,12 @@ namespace
 	/// instances at the edge of the limits don't flip in and out.
 	constexpr float KEEP_DISTANCE = 1.1f;
 	constexpr float KEEP_RANK = 0.9f;
+	/// Wwise sets with their own transmission loss carry this tag, trinity's set ID and the loss in steps of 0.001.
+	/// Rooms tag their IDs with bit 62.
+	constexpr uint64_t OWN_LOSS_SET_ID_TAG = 1ull << 61;
+	constexpr uint64_t LOSS_STEPS = 1000;
+	constexpr int LOSS_BITS = 10;
+	constexpr uint64_t MAX_OWN_LOSS_GEOMETRY_SET_ID = 1ull << ( 61 - LOSS_BITS );
 
 	bool SameRotationAndScale( const Matrix& a, const Matrix& b )
 	{
@@ -249,8 +255,24 @@ AudGeometryManager::Mesh AudGeometryManager::BuildMesh( const Tr2AudGeometryData
 	return mesh;
 }
 
-void AudGeometryManager::SetGeometry( uint64_t geometrySetId, uint64_t instanceId, const Tr2AudGeometryData& geometryData, const Matrix& worldTransform )
+uint64_t AudGeometryManager::WwiseSetId( uint64_t geometrySetId, float transmissionLoss, float* roundedLoss )
 {
+	if( !( transmissionLoss >= 0.0f ) || geometrySetId >= MAX_OWN_LOSS_GEOMETRY_SET_ID )
+	{
+		*roundedLoss = -1.0f;
+		return geometrySetId;
+	}
+
+	const uint64_t steps = static_cast<uint64_t>( std::lround( std::min( transmissionLoss, 1.0f ) * LOSS_STEPS ) );
+	*roundedLoss = static_cast<float>( steps ) / LOSS_STEPS;
+	return OWN_LOSS_SET_ID_TAG | ( geometrySetId << LOSS_BITS ) | steps;
+}
+
+void AudGeometryManager::SetGeometry( uint64_t trinitySetId, uint64_t instanceId, const Tr2AudGeometryData& geometryData, const Matrix& worldTransform, float transmissionLoss )
+{
+	float roundedLoss;
+	const uint64_t geometrySetId = WwiseSetId( trinitySetId, transmissionLoss, &roundedLoss );
+
 	bool known;
 	{
 		CcpAutoMutex lock( m_mutex );
@@ -263,7 +285,7 @@ void AudGeometryManager::SetGeometry( uint64_t geometrySetId, uint64_t instanceI
 		if( mesh.triangles.empty() )
 		{
 			CCP_LOGWARN_CH( s_ch, "Geometry set %llu is not usable as audio geometry (%zu vertices, %zu indices). Wwise takes at most %zu vertices and triangles per set.",
-				geometrySetId, geometryData.m_vertices.size(), geometryData.m_indices.size(), MAX_ELEMENTS );
+				trinitySetId, geometryData.m_vertices.size(), geometryData.m_indices.size(), MAX_ELEMENTS );
 		}
 		return mesh;
 	};
@@ -282,6 +304,7 @@ void AudGeometryManager::SetGeometry( uint64_t geometrySetId, uint64_t instanceI
 	{
 		// The set can lose its last instance while the lock is released.
 		setEntry.first->second.mesh = known ? build() : std::move( mesh );
+		setEntry.first->second.transmissionLoss = roundedLoss;
 	}
 
 	const auto instanceEntry = m_instances.try_emplace( instanceId );
@@ -371,7 +394,14 @@ bool AudGeometryManager::SendSetLocked( uint64_t geometrySetId, GeometrySet& set
 {
 	AkAcousticSurface surface;
 	surface.strName = "trinity";
-	surface.transmissionLoss = m_transmissionLoss;
+	if( set.transmissionLoss < 0.0f )
+	{
+		surface.transmissionLoss = m_transmissionLoss;
+	}
+	else
+	{
+		surface.transmissionLoss = set.transmissionLoss;
+	}
 
 	AkGeometryParams params;
 	params.Vertices = set.mesh.vertices.data();
@@ -501,16 +531,18 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 	}
 	m_setsToRemove.clear();
 
-	if( m_transmissionLoss != settings.GetTransmissionLoss()
-		|| m_enableDiffraction != settings.GetEnableDiffraction()
-		|| m_enableDiffractionOnBoundaryEdges != settings.GetEnableDiffractionOnBoundaryEdges() )
+	const bool transmissionLossChanged = m_transmissionLoss != settings.GetTransmissionLoss();
+	const bool diffractionChanged = m_enableDiffraction != settings.GetEnableDiffraction()
+		|| m_enableDiffractionOnBoundaryEdges != settings.GetEnableDiffractionOnBoundaryEdges();
+	if( transmissionLossChanged || diffractionChanged )
 	{
 		m_transmissionLoss = settings.GetTransmissionLoss();
 		m_enableDiffraction = settings.GetEnableDiffraction();
 		m_enableDiffractionOnBoundaryEdges = settings.GetEnableDiffractionOnBoundaryEdges();
 		for( auto& entry : m_sets )
 		{
-			if( entry.second.inWwise )
+			const bool usesSetting = entry.second.transmissionLoss < 0.0f;
+			if( entry.second.inWwise && ( diffractionChanged || usesSetting ) )
 			{
 				SendSetLocked( entry.first, entry.second );
 			}

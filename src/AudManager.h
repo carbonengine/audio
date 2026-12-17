@@ -132,6 +132,13 @@ public:
 	// Enables or disables Spatial Audio rooms.
 	void SetSpatialAudioRoomsEnabled( bool enabled );
 
+	/// @brief Wwise auxiliary bus with the reverb outside every room. Empty for no reverb.
+	std::string GetOutdoorReverbAuxBus() const;
+	void SetOutdoorReverbAuxBus( const std::string& auxBus );
+	/// @brief Send level [0, 1] from emitters outside every room to the outdoor reverb bus.
+	float GetOutdoorReverbLevel() const;
+	void SetOutdoorReverbLevel( float level );
+
 	int GetGeometrySetsInWwise() const;
 	int GetGeometryInstancesInWwise() const;
 	int GetGeometryTrianglesInWwise() const;

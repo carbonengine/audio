@@ -650,6 +650,26 @@ bool AudManager::AreRoomsReady() const
 		&& !g_shuttingDown;
 }
 
+std::string AudManager::GetOutdoorReverbAuxBus() const
+{
+	return m_roomManager->GetOutdoorReverbAuxBus();
+}
+
+void AudManager::SetOutdoorReverbAuxBus( const std::string& auxBus )
+{
+	m_roomManager->SetOutdoorReverbAuxBus( auxBus );
+}
+
+float AudManager::GetOutdoorReverbLevel() const
+{
+	return m_roomManager->GetOutdoorReverbLevel();
+}
+
+void AudManager::SetOutdoorReverbLevel( float level )
+{
+	m_roomManager->SetOutdoorReverbLevel( level );
+}
+
 void AudManager::SetSpatialAudioGeometryEnabled( bool enabled )
 {
 	const bool wasEnabled = GetSpatialAudioGeometryEnabled();

@@ -16,6 +16,7 @@
 #include "Vector3.h"
 
 #include <atomic>
+#include <string>
 #include <unordered_map>
 
 class AudManager;
@@ -141,6 +142,14 @@ public:
 	 */
 	size_t GetTrackedGameObjectCount() const;
 
+	/// Wwise auxiliary bus with the reverb outside every room. Empty for no reverb.
+	std::string GetOutdoorReverbAuxBus() const;
+	void SetOutdoorReverbAuxBus( const std::string& auxBus );
+
+	/// Send level [0, 1] from emitters outside every room to the outdoor reverb bus.
+	float GetOutdoorReverbLevel() const;
+	void SetOutdoorReverbLevel( float level );
+
 private:
 	struct TrackedGameObject
 	{
@@ -178,11 +187,21 @@ private:
 	void ReleaseSharedCubeGeometry();
 
 	/**
-	 * @brief Sets the outdoor room to no transmission loss and no reverb. Caller holds m_mutex.
+	 * @brief Sends the outdoor room with the outdoor reverb unless Wwise has it. Caller holds m_mutex.
 	 *
 	 * @return True when the outdoor room is set.
 	 */
 	bool EnsureOutdoorRoomConfigured();
+
+	/**
+	 * @brief Sends the outdoor room with no transmission loss. Caller holds m_mutex.
+	 *
+	 * @param reverbAuxBus Its reverb bus, or AK_INVALID_AUX_ID for no reverb.
+	 * @param reverbLevel  Send level [0, 1] to the reverb bus.
+	 *
+	 * @return True when Wwise accepted it.
+	 */
+	bool SendOutdoorRoomLocked( AkAuxBusID reverbAuxBus, float reverbLevel );
 
 	/**
 	 * @brief Sends one room. Caller holds m_mutex.
@@ -308,6 +327,8 @@ private:
 	std::unordered_map<AkGameObjectID, TrackedGameObject> m_trackedObjects;
 	bool m_cubeSent;
 	bool m_outdoorConfigured;
+	std::string m_outdoorReverbAuxBus;
+	float m_outdoorReverbLevel;
 	/// Set when rooms changed, so Update() assigns game objects again.
 	bool m_assignmentsDirty;
 	uint64_t m_placedOffsetGeneration;

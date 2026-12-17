@@ -41,7 +41,13 @@ public:
 
 	static AudGeometryManager& Get();
 
-	void SetGeometry( uint64_t geometrySetId, uint64_t instanceId, const Tr2AudGeometryData& geometryData, const Matrix& worldTransform );
+	/**
+	 * @brief Registers or updates an instance of trinity's geometry set.
+	 *
+	 * @param transmissionLoss [0, 1] for the instance's surfaces, or negative for the transmissionLoss setting.
+	 *                         Instances of a set with the same loss share one Wwise set.
+	 */
+	void SetGeometry( uint64_t trinitySetId, uint64_t instanceId, const Tr2AudGeometryData& geometryData, const Matrix& worldTransform, float transmissionLoss );
 	void SetGeometryTransform( uint64_t instanceId, const Matrix& worldTransform );
 	void RemoveGeometry( uint64_t instanceId );
 
@@ -79,6 +85,8 @@ private:
 	struct GeometrySet
 	{
 		Mesh mesh;
+		/// Transmission loss of its surfaces, or negative for the transmissionLoss setting.
+		float transmissionLoss = -1.0f;
 		uint32_t instanceCount = 0;
 		bool inWwise = false;
 		/// Wwise refused it, so it is not sent again until Wwise restarts.
@@ -88,6 +96,7 @@ private:
 
 	struct Instance
 	{
+		/// The Wwise set, see WwiseSetId().
 		uint64_t geometrySetId = 0;
 		Matrix transform;
 		float extent = 0.0f;
@@ -110,6 +119,15 @@ private:
 	};
 
 	AudGeometryManager();
+
+	/**
+	 * @brief The Wwise set for trinity's set with the given loss, rounded to steps of 0.001.
+	 *
+	 * Trinity's own ID when the loss is negative, so it uses the transmissionLoss setting.
+	 *
+	 * @param roundedLoss Set to the rounded loss, or -1.
+	 */
+	static uint64_t WwiseSetId( uint64_t geometrySetId, float transmissionLoss, float* roundedLoss );
 
 	void SelectInstancesLocked( const SpatialAudioSettings& settings, const Vector3* listenerPosition );
 

@@ -37,6 +37,8 @@ const Be::ClassInfo* AudManager::ExposeToBlue()
 		// Spatial audio geometry settings
 		MAP_PROPERTY( "spatialAudioGeometryEnabled", GetSpatialAudioGeometryEnabled, SetSpatialAudioGeometryEnabled, "Enable or disable spatial audio geometry.")
 		MAP_PROPERTY( "spatialAudioRoomsEnabled", GetSpatialAudioRoomsEnabled, SetSpatialAudioRoomsEnabled, "Enable or disable Spatial Audio rooms.")
+		MAP_PROPERTY( "outdoorReverbAuxBus", GetOutdoorReverbAuxBus, SetOutdoorReverbAuxBus, "Wwise auxiliary bus with the reverb for emitters outside every room. Empty, the default, for no reverb. Applies while spatialAudioRoomsEnabled is on.")
+		MAP_PROPERTY( "outdoorReverbLevel", GetOutdoorReverbLevel, SetOutdoorReverbLevel, "Send level [0-1] from emitters outside every room to outdoorReverbAuxBus. 1 by default.")
 		MAP_PROPERTY( "movementThreshold", GetMovementThreshold, SetMovementThreshold, "Distance an emitter or listener must move before its paths are validated again. Read when Spatial Audio initializes.")
 		MAP_PROPERTY( "numberOfPrimaryRays", GetNumberOfPrimaryRays, SetNumberOfPrimaryRays, "Rays cast from the listener to find reflection and diffraction paths. More rays find more paths and cost more CPU.")
 		MAP_PROPERTY( "maxReflectionOrder", GetMaxReflectionOrder, SetMaxReflectionOrder, "Bounces in a reflection path [0-4]. 0 turns reflections off.")

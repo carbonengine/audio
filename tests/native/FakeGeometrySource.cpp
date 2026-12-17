@@ -89,6 +89,11 @@ public:
 		Register( geometrySetId, instanceId, data, MakeVector( 0.0f, 0.0f, 0.0f ), MakeVector( 1.0f, 1.0f, 1.0f ) );
 	}
 
+	void SetTransmissionLoss( float transmissionLoss )
+	{
+		m_transmissionLoss = transmissionLoss;
+	}
+
 	void Move( int geometrySetId, int instanceId, const Vector3& center, const Vector3& size )
 	{
 		if( m_geometry )
@@ -132,12 +137,13 @@ private:
 	{
 		if( m_geometry )
 		{
-			m_geometry->SetGeometry( geometrySetId, instanceId, data, MakeTransform( center, size ) );
+			m_geometry->SetGeometry( geometrySetId, instanceId, data, MakeTransform( center, size ), m_transmissionLoss );
 		}
 	}
 
 	ITr2AudGeometryPtr m_geometry;
 	ITr2AudWorldPtr m_world;
+	float m_transmissionLoss = TR2_AUD_DEFAULT_TRANSMISSION_LOSS;
 };
 
 TYPEDEF_BLUECLASS( FakeGeometrySource );
@@ -161,6 +167,13 @@ const Be::ClassInfo* FakeGeometrySource::ExposeToBlue()
 			":param x: Scene origin in absolute world coordinates.\n"
 			":param y: Scene origin in absolute world coordinates.\n"
 			":param z: Scene origin in absolute world coordinates."
+		)
+		MAP_METHOD_AND_WRAP
+		(
+			"SetTransmissionLoss",
+			SetTransmissionLoss,
+			"Transmission loss passed with the meshes registered from now on.\n"
+			":param transmissionLoss: [0, 1], or negative for carbon-audio's transmissionLoss setting."
 		)
 		MAP_METHOD_AND_WRAP
 		(

@@ -28,7 +28,8 @@ public:
 		uint64_t geometrySetId,
 		uint64_t instanceId,
 		const Tr2AudGeometryData& geometryData,
-		const Matrix& worldTransform ) override;
+		const Matrix& worldTransform,
+		float transmissionLoss ) override;
 
 	void SetGeometryTransform(
 		uint64_t geometrySetId,

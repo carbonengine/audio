@@ -144,6 +144,7 @@ AudRoomManager::AudRoomManager( AudManager* audioManager ) :
 	m_audioManager( audioManager ),
 	m_cubeSent( false ),
 	m_outdoorConfigured( false ),
+	m_outdoorReverbLevel( 1.0f ),
 	m_assignmentsDirty( false ),
 	m_placedOffsetGeneration( 0 ),
 	m_roomsInWwise( 0 ),
@@ -186,6 +187,39 @@ size_t AudRoomManager::GetTrackedGameObjectCount() const
 	return m_trackedObjects.size();
 }
 
+std::string AudRoomManager::GetOutdoorReverbAuxBus() const
+{
+	CcpAutoMutex lock( m_mutex );
+	return m_outdoorReverbAuxBus;
+}
+
+void AudRoomManager::SetOutdoorReverbAuxBus( const std::string& auxBus )
+{
+	CcpAutoMutex lock( m_mutex );
+	if( m_outdoorReverbAuxBus != auxBus )
+	{
+		m_outdoorReverbAuxBus = auxBus;
+		m_outdoorConfigured = false;
+	}
+}
+
+float AudRoomManager::GetOutdoorReverbLevel() const
+{
+	CcpAutoMutex lock( m_mutex );
+	return m_outdoorReverbLevel;
+}
+
+void AudRoomManager::SetOutdoorReverbLevel( float level )
+{
+	CcpAutoMutex lock( m_mutex );
+	const float clamped = std::clamp( level, 0.0f, 1.0f );
+	if( m_outdoorReverbLevel != clamped )
+	{
+		m_outdoorReverbLevel = clamped;
+		m_outdoorConfigured = false;
+	}
+}
+
 void AudRoomManager::UpdateGameObjectPosition( AkGameObjectID gameObjectID, const Vector3& position )
 {
 	if( m_roomsInWwise.load( std::memory_order_acquire ) == 0 )
@@ -217,6 +251,8 @@ void AudRoomManager::Update()
 	{
 		return;
 	}
+
+	EnsureOutdoorRoomConfigured();
 
 	if( m_pendingRoomTones > 0 )
 	{
@@ -364,9 +400,22 @@ bool AudRoomManager::EnsureOutdoorRoomConfigured()
 		return true;
 	}
 
+	AkAuxBusID reverbAuxBus = AK_INVALID_AUX_ID;
+	if( !m_outdoorReverbAuxBus.empty() )
+	{
+		reverbAuxBus = AK::SoundEngine::GetIDFromString( m_outdoorReverbAuxBus.c_str() );
+	}
+
+	m_outdoorConfigured = SendOutdoorRoomLocked( reverbAuxBus, m_outdoorReverbLevel );
+	return m_outdoorConfigured;
+}
+
+bool AudRoomManager::SendOutdoorRoomLocked( AkAuxBusID reverbAuxBus, float reverbLevel )
+{
 	AkRoomParams params;
 	params.TransmissionLoss = 0.0f;
-	params.ReverbAuxBus = AK_INVALID_AUX_ID;
+	params.ReverbAuxBus = reverbAuxBus;
+	params.ReverbLevel = reverbLevel;
 	params.RoomGameObj_KeepRegistered = false;
 	params.GeometryInstanceID = AkGeometryInstanceID();
 
@@ -376,8 +425,6 @@ bool AudRoomManager::EnsureOutdoorRoomConfigured()
 		CCP_LOGERR_CH( s_ch, "Failed to configure the outdoor room, AKRESULT: %d", result );
 		return false;
 	}
-
-	m_outdoorConfigured = true;
 	return true;
 }
 
@@ -667,8 +714,13 @@ void AudRoomManager::RemoveAllFromWwise()
 	if( AK::SoundEngine::IsInitialized() )
 	{
 		ReleaseSharedCubeGeometry();
+		if( m_outdoorConfigured )
+		{
+			SendOutdoorRoomLocked( AK_INVALID_AUX_ID, 0.0f );
+		}
 	}
 	m_cubeSent = false;
+	m_outdoorConfigured = false;
 }
 
 void AudRoomManager::ResendAll()
