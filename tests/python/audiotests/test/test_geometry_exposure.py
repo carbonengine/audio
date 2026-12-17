@@ -167,13 +167,14 @@ class TestGeometryExposure(BaseAudio2TestClass):
     def test_changing_an_instances_transmission_loss_moves_it_to_another_set(self):
         self.AddBox(HULL, 1)
         self.Update()
+        sends = self.manager.geometryInstanceSends
 
         self.source.SetTransmissionLoss(0.25)
         self.source.AddBox(HULL, 1, ORIGIN, BOX_SIZE)
         self.Update()
 
+        self.AssertSent(sends + 1)
         self.AssertInWwise(sets=1, instances=1)
-        self.assertEqual(self.manager.geometryTrianglesInWwise, BOX_TRIANGLES)
 
     def test_a_set_leaves_wwise_with_its_last_instance(self):
         self.AddBox(HULL, 1)

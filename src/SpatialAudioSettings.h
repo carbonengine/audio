@@ -7,6 +7,10 @@
 
 #pragma once
 
+#include <AK/SoundEngine/Common/AkTypes.h>
+
+#include <string>
+
 struct AkSpatialAudioInitSettings;
 
 /**
@@ -151,6 +155,17 @@ public:
 	int GetGeometryMaxTriangles() const;
 	void SetGeometryMaxTriangles( int value );
 
+	/// Live while rooms are on. Wwise auxiliary bus with the reverb for emitters outside every room. Empty for no reverb.
+	const std::string& GetOutdoorReverbAuxBus() const;
+	void SetOutdoorReverbAuxBus( const std::string& value );
+
+	/// ID of the outdoor reverb bus, AK_INVALID_AUX_ID when it is empty.
+	AkAuxBusID GetOutdoorReverbAuxBusId() const;
+
+	/// Live while rooms are on. Send level [0, 1] from emitters outside every room to the outdoor reverb bus.
+	float GetOutdoorReverbLevel() const;
+	void SetOutdoorReverbLevel( float value );
+
 	void PopulateInitSettings( AkSpatialAudioInitSettings& out ) const;
 
 private:
@@ -185,4 +200,7 @@ private:
 	bool m_geometryPortalSubtraction;
 	float m_geometryMaxDistance;
 	int m_geometryMaxTriangles;
+	std::string m_outdoorReverbAuxBus;
+	AkAuxBusID m_outdoorReverbAuxBusId;
+	float m_outdoorReverbLevel;
 };

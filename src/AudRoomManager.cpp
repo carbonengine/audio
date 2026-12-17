@@ -144,7 +144,8 @@ AudRoomManager::AudRoomManager( AudManager* audioManager ) :
 	m_audioManager( audioManager ),
 	m_cubeSent( false ),
 	m_outdoorConfigured( false ),
-	m_outdoorReverbLevel( 1.0f ),
+	m_sentOutdoorReverbAuxBus( AK_INVALID_AUX_ID ),
+	m_sentOutdoorReverbLevel( 0.0f ),
 	m_assignmentsDirty( false ),
 	m_placedOffsetGeneration( 0 ),
 	m_roomsInWwise( 0 ),
@@ -185,39 +186,6 @@ size_t AudRoomManager::GetTrackedGameObjectCount() const
 {
 	CcpAutoMutex lock( m_mutex );
 	return m_trackedObjects.size();
-}
-
-std::string AudRoomManager::GetOutdoorReverbAuxBus() const
-{
-	CcpAutoMutex lock( m_mutex );
-	return m_outdoorReverbAuxBus;
-}
-
-void AudRoomManager::SetOutdoorReverbAuxBus( const std::string& auxBus )
-{
-	CcpAutoMutex lock( m_mutex );
-	if( m_outdoorReverbAuxBus != auxBus )
-	{
-		m_outdoorReverbAuxBus = auxBus;
-		m_outdoorConfigured = false;
-	}
-}
-
-float AudRoomManager::GetOutdoorReverbLevel() const
-{
-	CcpAutoMutex lock( m_mutex );
-	return m_outdoorReverbLevel;
-}
-
-void AudRoomManager::SetOutdoorReverbLevel( float level )
-{
-	CcpAutoMutex lock( m_mutex );
-	const float clamped = std::clamp( level, 0.0f, 1.0f );
-	if( m_outdoorReverbLevel != clamped )
-	{
-		m_outdoorReverbLevel = clamped;
-		m_outdoorConfigured = false;
-	}
 }
 
 void AudRoomManager::UpdateGameObjectPosition( AkGameObjectID gameObjectID, const Vector3& position )
@@ -395,18 +363,15 @@ void AudRoomManager::ReleaseSharedCubeGeometry()
 
 bool AudRoomManager::EnsureOutdoorRoomConfigured()
 {
-	if( m_outdoorConfigured )
+	const SpatialAudioSettings& settings = m_audioManager->GetSpatialAudioSettings();
+	const AkAuxBusID reverbAuxBus = settings.GetOutdoorReverbAuxBusId();
+	const float reverbLevel = settings.GetOutdoorReverbLevel();
+	if( m_outdoorConfigured && m_sentOutdoorReverbAuxBus == reverbAuxBus && m_sentOutdoorReverbLevel == reverbLevel )
 	{
 		return true;
 	}
 
-	AkAuxBusID reverbAuxBus = AK_INVALID_AUX_ID;
-	if( !m_outdoorReverbAuxBus.empty() )
-	{
-		reverbAuxBus = AK::SoundEngine::GetIDFromString( m_outdoorReverbAuxBus.c_str() );
-	}
-
-	m_outdoorConfigured = SendOutdoorRoomLocked( reverbAuxBus, m_outdoorReverbLevel );
+	m_outdoorConfigured = SendOutdoorRoomLocked( reverbAuxBus, reverbLevel );
 	return m_outdoorConfigured;
 }
 
@@ -425,6 +390,8 @@ bool AudRoomManager::SendOutdoorRoomLocked( AkAuxBusID reverbAuxBus, float rever
 		CCP_LOGERR_CH( s_ch, "Failed to configure the outdoor room, AKRESULT: %d", result );
 		return false;
 	}
+	m_sentOutdoorReverbAuxBus = reverbAuxBus;
+	m_sentOutdoorReverbLevel = reverbLevel;
 	return true;
 }
 

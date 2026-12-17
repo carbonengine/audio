@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include <ITr2AudGeometry.h>
+#include <ITr2AudGeometry2.h>
 
 /**
  * @brief The object trinity creates to register meshes as Wwise Spatial Audio geometry.
@@ -16,7 +16,7 @@
  * Holds no state, AudGeometryManager keeps the geometry and sends it to Wwise.
  */
 BLUE_CLASS( AudGeometry ) :
-	public ITr2AudGeometry
+	public ITr2AudGeometry2
 {
 public:
 	AudGeometry( IRoot* lockobj = NULL );

@@ -8,6 +8,7 @@
 #include "stdafx.h"
 #include "AudGeometryManager.h"
 
+#include "AudRoomManager.h"
 #include "AudWorldFrame.h"
 #include "SpatialAudioSettings.h"
 #include "Utilities.h"
@@ -37,12 +38,12 @@ namespace
 	/// instances at the edge of the limits don't flip in and out.
 	constexpr float KEEP_DISTANCE = 1.1f;
 	constexpr float KEEP_RANK = 0.9f;
-	/// Wwise sets with their own transmission loss carry this tag, trinity's set ID and the loss in steps of 0.001.
-	/// Rooms tag their IDs with bit 62.
 	constexpr uint64_t OWN_LOSS_SET_ID_TAG = 1ull << 61;
 	constexpr uint64_t LOSS_STEPS = 1000;
 	constexpr int LOSS_BITS = 10;
-	constexpr uint64_t MAX_OWN_LOSS_GEOMETRY_SET_ID = 1ull << ( 61 - LOSS_BITS );
+	constexpr uint64_t MAX_OWN_LOSS_GEOMETRY_SET_ID = OWN_LOSS_SET_ID_TAG >> LOSS_BITS;
+	static_assert( LOSS_STEPS < ( 1ull << LOSS_BITS ), "The loss steps don't fit in LOSS_BITS." );
+	static_assert( ( OWN_LOSS_SET_ID_TAG & AudRoomManager::ROOM_SPATIAL_ID_TAG ) == 0, "Own-loss sets and rooms share a tag bit." );
 
 	bool SameRotationAndScale( const Matrix& a, const Matrix& b )
 	{
@@ -113,7 +114,7 @@ namespace
 		return ( std::sqrt( c[0] * c[0] + c[1] * c[1] + c[2] * c[2] ) + mesh.radius ) * largestScale;
 	}
 
-	AkGeometryInstanceParams MakeInstanceParams( uint64_t geometrySetId, const Matrix& sceneRelative, const AkVector64& sceneToWwise, bool solid, bool portalSubtraction )
+	AkGeometryInstanceParams MakeInstanceParams( uint64_t wwiseSetId, const Matrix& sceneRelative, const AkVector64& sceneToWwise, bool solid, bool portalSubtraction )
 	{
 		AkGeometryInstanceParams params;
 		params.PositionAndOrientation = RH2LH::convertTransform( sceneRelative, sceneToWwise );
@@ -123,7 +124,7 @@ namespace
 		{
 			params.Scale.X = -params.Scale.X;
 		}
-		params.GeometrySetID = geometrySetId;
+		params.GeometrySetID = wwiseSetId;
 		params.IsSolid = solid;
 		// Wwise re-cuts every mesh a portal overlaps each time it rebuilds portal visibility, on the audio thread.
 		params.BypassPortalSubtraction = !portalSubtraction;
@@ -255,28 +256,44 @@ AudGeometryManager::Mesh AudGeometryManager::BuildMesh( const Tr2AudGeometryData
 	return mesh;
 }
 
-uint64_t AudGeometryManager::WwiseSetId( uint64_t geometrySetId, float transmissionLoss, float* roundedLoss )
+bool AudGeometryManager::UsesTransmissionLossSetting( float transmissionLoss )
 {
-	if( !( transmissionLoss >= 0.0f ) || geometrySetId >= MAX_OWN_LOSS_GEOMETRY_SET_ID )
+	return transmissionLoss < 0.0f;
+}
+
+float AudGeometryManager::RoundTransmissionLoss( float transmissionLoss )
+{
+	if( std::isnan( transmissionLoss ) || UsesTransmissionLossSetting( transmissionLoss ) )
 	{
-		*roundedLoss = -1.0f;
+		return TR2_AUD_DEFAULT_TRANSMISSION_LOSS;
+	}
+	return std::lround( std::min( transmissionLoss, 1.0f ) * LOSS_STEPS ) / static_cast<float>( LOSS_STEPS );
+}
+
+uint64_t AudGeometryManager::WwiseSetId( uint64_t geometrySetId, float roundedLoss )
+{
+	if( UsesTransmissionLossSetting( roundedLoss ) )
+	{
 		return geometrySetId;
 	}
-
-	const uint64_t steps = static_cast<uint64_t>( std::lround( std::min( transmissionLoss, 1.0f ) * LOSS_STEPS ) );
-	*roundedLoss = static_cast<float>( steps ) / LOSS_STEPS;
+	const uint64_t steps = static_cast<uint64_t>( std::lround( roundedLoss * LOSS_STEPS ) );
 	return OWN_LOSS_SET_ID_TAG | ( geometrySetId << LOSS_BITS ) | steps;
 }
 
-void AudGeometryManager::SetGeometry( uint64_t trinitySetId, uint64_t instanceId, const Tr2AudGeometryData& geometryData, const Matrix& worldTransform, float transmissionLoss )
+void AudGeometryManager::SetGeometry( uint64_t geometrySetId, uint64_t instanceId, const Tr2AudGeometryData& geometryData, const Matrix& worldTransform, float transmissionLoss )
 {
-	float roundedLoss;
-	const uint64_t geometrySetId = WwiseSetId( trinitySetId, transmissionLoss, &roundedLoss );
+	float roundedLoss = RoundTransmissionLoss( transmissionLoss );
+	if( !UsesTransmissionLossSetting( roundedLoss ) && geometrySetId >= MAX_OWN_LOSS_GEOMETRY_SET_ID )
+	{
+		CCP_LOGERR_CH( s_ch, "Geometry set %llu has too large an ID for a transmission loss of its own, so it uses the transmissionLoss setting.", geometrySetId );
+		roundedLoss = TR2_AUD_DEFAULT_TRANSMISSION_LOSS;
+	}
+	const uint64_t wwiseSetId = WwiseSetId( geometrySetId, roundedLoss );
 
 	bool known;
 	{
 		CcpAutoMutex lock( m_mutex );
-		known = m_sets.find( geometrySetId ) != m_sets.end();
+		known = m_sets.find( wwiseSetId ) != m_sets.end();
 	}
 
 	const auto build = [&]()
@@ -285,7 +302,7 @@ void AudGeometryManager::SetGeometry( uint64_t trinitySetId, uint64_t instanceId
 		if( mesh.triangles.empty() )
 		{
 			CCP_LOGWARN_CH( s_ch, "Geometry set %llu is not usable as audio geometry (%zu vertices, %zu indices). Wwise takes at most %zu vertices and triangles per set.",
-				trinitySetId, geometryData.m_vertices.size(), geometryData.m_indices.size(), MAX_ELEMENTS );
+				geometrySetId, geometryData.m_vertices.size(), geometryData.m_indices.size(), MAX_ELEMENTS );
 		}
 		return mesh;
 	};
@@ -299,7 +316,7 @@ void AudGeometryManager::SetGeometry( uint64_t trinitySetId, uint64_t instanceId
 
 	CcpAutoMutex lock( m_mutex );
 
-	const auto setEntry = m_sets.try_emplace( geometrySetId );
+	const auto setEntry = m_sets.try_emplace( wwiseSetId );
 	if( setEntry.second )
 	{
 		// The set can lose its last instance while the lock is released.
@@ -313,7 +330,7 @@ void AudGeometryManager::SetGeometry( uint64_t trinitySetId, uint64_t instanceId
 	{
 		++setEntry.first->second.instanceCount;
 	}
-	else if( instance.geometrySetId != geometrySetId )
+	else if( instance.wwiseSetId != wwiseSetId )
 	{
 		++setEntry.first->second.instanceCount;
 		if( instance.inWwise )
@@ -322,10 +339,10 @@ void AudGeometryManager::SetGeometry( uint64_t trinitySetId, uint64_t instanceId
 			instance.inWwise = false;
 			m_statsDirty = true;
 		}
-		ReleaseSetLocked( instance.geometrySetId );
+		ReleaseSetLocked( instance.wwiseSetId );
 	}
 
-	instance.geometrySetId = geometrySetId;
+	instance.wwiseSetId = wwiseSetId;
 	instance.transform = worldTransform;
 	instance.dirty = true;
 }
@@ -364,14 +381,14 @@ void AudGeometryManager::RemoveGeometry( uint64_t instanceId )
 		m_statsDirty = true;
 	}
 
-	const uint64_t ownSetId = it->second.geometrySetId;
+	const uint64_t ownSetId = it->second.wwiseSetId;
 	m_instances.erase( it );
 	ReleaseSetLocked( ownSetId );
 }
 
-void AudGeometryManager::ReleaseSetLocked( uint64_t geometrySetId )
+void AudGeometryManager::ReleaseSetLocked( uint64_t wwiseSetId )
 {
-	const auto it = m_sets.find( geometrySetId );
+	const auto it = m_sets.find( wwiseSetId );
 	if( it == m_sets.end() )
 	{
 		return;
@@ -384,17 +401,17 @@ void AudGeometryManager::ReleaseSetLocked( uint64_t geometrySetId )
 
 	if( it->second.inWwise )
 	{
-		m_setsToRemove.push_back( geometrySetId );
+		m_setsToRemove.push_back( wwiseSetId );
 		m_statsDirty = true;
 	}
 	m_sets.erase( it );
 }
 
-bool AudGeometryManager::SendSetLocked( uint64_t geometrySetId, GeometrySet& set )
+bool AudGeometryManager::SendSetLocked( uint64_t wwiseSetId, GeometrySet& set )
 {
 	AkAcousticSurface surface;
 	surface.strName = "trinity";
-	if( set.transmissionLoss < 0.0f )
+	if( UsesTransmissionLossSetting( set.transmissionLoss ) )
 	{
 		surface.transmissionLoss = m_transmissionLoss;
 	}
@@ -413,11 +430,11 @@ bool AudGeometryManager::SendSetLocked( uint64_t geometrySetId, GeometrySet& set
 	params.EnableDiffraction = m_enableDiffraction;
 	params.EnableDiffractionOnBoundaryEdges = m_enableDiffractionOnBoundaryEdges;
 
-	const AKRESULT result = AK::SpatialAudio::SetGeometry( geometrySetId, params );
+	const AKRESULT result = AK::SpatialAudio::SetGeometry( wwiseSetId, params );
 	if( result != AK_Success )
 	{
-		CCP_LOGERR_CH( s_ch, "Failed to set geometry set %llu (%zu vertices, %zu triangles), AKRESULT: %d",
-			geometrySetId, set.mesh.vertices.size(), set.mesh.triangles.size(), result );
+		CCP_LOGERR_CH( s_ch, "Failed to set Wwise geometry set %llu (%zu vertices, %zu triangles), AKRESULT: %d",
+			wwiseSetId, set.mesh.vertices.size(), set.mesh.triangles.size(), result );
 		set.rejected = true;
 		return false;
 	}
@@ -446,7 +463,7 @@ void AudGeometryManager::SelectInstancesLocked( const SpatialAudioSettings& sett
 			continue;
 		}
 
-		const auto setIt = m_sets.find( instance.geometrySetId );
+		const auto setIt = m_sets.find( instance.wwiseSetId );
 		if( setIt == m_sets.end() || setIt->second.mesh.triangles.empty() || setIt->second.rejected )
 		{
 			continue;
@@ -507,8 +524,8 @@ void AudGeometryManager::SelectInstancesLocked( const SpatialAudioSettings& sett
 		else if( candidate.triangles > maxTriangles && !candidate.set->budgetWarned )
 		{
 			candidate.set->budgetWarned = true;
-			CCP_LOGWARN_CH( s_ch, "Geometry set %llu has %u triangles, more than geometryMaxTriangles (%zu), so it stays out of Wwise.",
-				candidate.instance->geometrySetId, candidate.triangles, maxTriangles );
+			CCP_LOGWARN_CH( s_ch, "Wwise geometry set %llu has %u triangles, more than geometryMaxTriangles (%zu), so it stays out of Wwise.",
+				candidate.instance->wwiseSetId, candidate.triangles, maxTriangles );
 		}
 	}
 }
@@ -525,24 +542,22 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 	}
 	m_instancesToRemove.clear();
 
-	for( const uint64_t geometrySetId : m_setsToRemove )
+	for( const uint64_t wwiseSetId : m_setsToRemove )
 	{
-		AK::SpatialAudio::RemoveGeometry( geometrySetId );
+		AK::SpatialAudio::RemoveGeometry( wwiseSetId );
 	}
 	m_setsToRemove.clear();
 
-	const bool transmissionLossChanged = m_transmissionLoss != settings.GetTransmissionLoss();
-	const bool diffractionChanged = m_enableDiffraction != settings.GetEnableDiffraction()
-		|| m_enableDiffractionOnBoundaryEdges != settings.GetEnableDiffractionOnBoundaryEdges();
-	if( transmissionLossChanged || diffractionChanged )
+	if( m_transmissionLoss != settings.GetTransmissionLoss()
+		|| m_enableDiffraction != settings.GetEnableDiffraction()
+		|| m_enableDiffractionOnBoundaryEdges != settings.GetEnableDiffractionOnBoundaryEdges() )
 	{
 		m_transmissionLoss = settings.GetTransmissionLoss();
 		m_enableDiffraction = settings.GetEnableDiffraction();
 		m_enableDiffractionOnBoundaryEdges = settings.GetEnableDiffractionOnBoundaryEdges();
 		for( auto& entry : m_sets )
 		{
-			const bool usesSetting = entry.second.transmissionLoss < 0.0f;
-			if( entry.second.inWwise && ( diffractionChanged || usesSetting ) )
+			if( entry.second.inWwise )
 			{
 				SendSetLocked( entry.first, entry.second );
 			}
@@ -594,13 +609,13 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 			continue;
 		}
 
-		GeometrySet& set = m_sets.find( instance.geometrySetId )->second;
-		if( set.rejected || ( !set.inWwise && !SendSetLocked( instance.geometrySetId, set ) ) )
+		GeometrySet& set = m_sets.find( instance.wwiseSetId )->second;
+		if( set.rejected || ( !set.inWwise && !SendSetLocked( instance.wwiseSetId, set ) ) )
 		{
 			continue;
 		}
 
-		const AkGeometryInstanceParams params = MakeInstanceParams( instance.geometrySetId, instance.transform, offset.sceneToWwise, m_solid, m_portalSubtraction );
+		const AkGeometryInstanceParams params = MakeInstanceParams( instance.wwiseSetId, instance.transform, offset.sceneToWwise, m_solid, m_portalSubtraction );
 		if( instance.inWwise || instance.rejected )
 		{
 			if( Mismatch( params, instance.sent, instance.extent ) <= still )
@@ -616,7 +631,7 @@ void AudGeometryManager::Update( const SpatialAudioSettings& settings, const Vec
 		{
 			if( !instance.rejected )
 			{
-				CCP_LOGERR_CH( s_ch, "Failed to set geometry instance %llu (set %llu), AKRESULT: %d", entry.first, instance.geometrySetId, result );
+				CCP_LOGERR_CH( s_ch, "Failed to set geometry instance %llu (Wwise set %llu), AKRESULT: %d", entry.first, instance.wwiseSetId, result );
 				instance.rejected = true;
 			}
 			removeFromWwise( entry.first, instance );
@@ -650,7 +665,7 @@ void AudGeometryManager::RemoveUnusedSetsLocked()
 	{
 		if( entry.second.inWwise )
 		{
-			m_setsInUse.insert( entry.second.geometrySetId );
+			m_setsInUse.insert( entry.second.wwiseSetId );
 		}
 	}
 
@@ -671,9 +686,9 @@ void AudGeometryManager::RemoveAllFromWwise()
 
 	if( AK::SoundEngine::IsInitialized() )
 	{
-		for( const uint64_t geometrySetId : m_setsToRemove )
+		for( const uint64_t wwiseSetId : m_setsToRemove )
 		{
-			AK::SpatialAudio::RemoveGeometry( geometrySetId );
+			AK::SpatialAudio::RemoveGeometry( wwiseSetId );
 		}
 		for( const auto& entry : m_sets )
 		{
@@ -737,7 +752,7 @@ void AudGeometryManager::UpdateStatsLocked()
 			continue;
 		}
 		++instances;
-		const auto setIt = m_sets.find( entry.second.geometrySetId );
+		const auto setIt = m_sets.find( entry.second.wwiseSetId );
 		if( setIt != m_sets.end() )
 		{
 			triangles += setIt->second.mesh.triangles.size();

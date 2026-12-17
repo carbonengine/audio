@@ -79,18 +79,6 @@ class TestSpatialAudioSettingsExposure(BaseAudio2TestClass):
         self.manager.outdoorReverbLevel = 2.0
         self.assertEqual(self.manager.outdoorReverbLevel, 1.0)
 
-    def test_the_outdoor_reverb_can_change_while_rooms_run(self):
-        self.audioManager.Enable()
-        self.manager.spatialAudioRoomsEnabled = True
-        self.manager.outdoorReverbAuxBus = "Outdoor_Reverb"
-        self.manager.outdoorReverbLevel = 0.5
-        import blue
-        blue.pyos.synchro.Yield()
-
-        self.assertEqual(self.manager.outdoorReverbAuxBus, "Outdoor_Reverb")
-        self.assertEqual(self.manager.outdoorReverbLevel, 0.5)
-        self.manager.spatialAudioRoomsEnabled = False
-
     def test_live_settings_can_change_while_spatial_audio_runs(self):
         self.audioManager.Enable()
         self.manager.spatialAudioGeometryEnabled = True

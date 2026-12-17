@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SpatialAudioSettings.h"
+#include <AK/SoundEngine/Common/AkSoundEngine.h>
 #include <AK/SpatialAudio/Common/AkSpatialAudio.h>
 
 #include <algorithm>
@@ -55,6 +56,8 @@ SpatialAudioSettings::SpatialAudioSettings()
 	, m_geometryPortalSubtraction( false )
 	, m_geometryMaxDistance( 0.0f )
 	, m_geometryMaxTriangles( 4000 )
+	, m_outdoorReverbAuxBusId( AK_INVALID_AUX_ID )
+	, m_outdoorReverbLevel( 1.0f )
 {
 }
 
@@ -219,6 +222,22 @@ void SpatialAudioSettings::SetGeometryMaxDistance( float value ) { m_geometryMax
 
 int SpatialAudioSettings::GetGeometryMaxTriangles() const { return m_geometryMaxTriangles; }
 void SpatialAudioSettings::SetGeometryMaxTriangles( int value ) { m_geometryMaxTriangles = std::max( 0, value ); }
+
+const std::string& SpatialAudioSettings::GetOutdoorReverbAuxBus() const { return m_outdoorReverbAuxBus; }
+void SpatialAudioSettings::SetOutdoorReverbAuxBus( const std::string& value )
+{
+	m_outdoorReverbAuxBus = value;
+	m_outdoorReverbAuxBusId = AK_INVALID_AUX_ID;
+	if( !value.empty() )
+	{
+		m_outdoorReverbAuxBusId = AK::SoundEngine::GetIDFromString( value.c_str() );
+	}
+}
+
+AkAuxBusID SpatialAudioSettings::GetOutdoorReverbAuxBusId() const { return m_outdoorReverbAuxBusId; }
+
+float SpatialAudioSettings::GetOutdoorReverbLevel() const { return m_outdoorReverbLevel; }
+void SpatialAudioSettings::SetOutdoorReverbLevel( float value ) { m_outdoorReverbLevel = std::max( 0.0f, std::min( 1.0f, value ) ); }
 
 void SpatialAudioSettings::PopulateInitSettings( AkSpatialAudioInitSettings& out ) const
 {

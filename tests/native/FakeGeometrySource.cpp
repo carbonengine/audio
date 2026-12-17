@@ -4,11 +4,11 @@
 
 #include <BlueExposure.h>
 #include <Blue.h>
-#include <ITr2AudGeometry.h>
+#include <ITr2AudGeometry2.h>
 #include <ITr2AudWorld.h>
 
-BLUE_DEFINE_INTERFACE( ITr2AudGeometry );
-BLUE_DECLARE_INTERFACE( ITr2AudGeometry );
+BLUE_DEFINE_INTERFACE( ITr2AudGeometry2 );
+BLUE_DECLARE_INTERFACE( ITr2AudGeometry2 );
 BLUE_DEFINE_INTERFACE( ITr2AudWorld );
 
 // Registers boxes with carbon-audio's AudGeometry.
@@ -16,8 +16,9 @@ BLUE_CLASS( FakeGeometrySource ) : public IRoot
 {
 public:
 	FakeGeometrySource( IRoot* lockobj = nullptr )
+		: m_transmissionLoss( TR2_AUD_DEFAULT_TRANSMISSION_LOSS )
 	{
-		BeClasses->CreateInstanceFromName( "AudGeometry", BlueInterfaceIID<ITr2AudGeometry>(), reinterpret_cast<void**>( &m_geometry.p ) );
+		BeClasses->CreateInstanceFromName( "AudGeometry", BlueInterfaceIID<ITr2AudGeometry2>(), reinterpret_cast<void**>( &m_geometry.p ) );
 		BeClasses->CreateInstanceFromName( "AudWorld", BlueInterfaceIID<ITr2AudWorld>(), reinterpret_cast<void**>( &m_world.p ) );
 	}
 
@@ -141,9 +142,9 @@ private:
 		}
 	}
 
-	ITr2AudGeometryPtr m_geometry;
+	ITr2AudGeometry2Ptr m_geometry;
 	ITr2AudWorldPtr m_world;
-	float m_transmissionLoss = TR2_AUD_DEFAULT_TRANSMISSION_LOSS;
+	float m_transmissionLoss;
 };
 
 TYPEDEF_BLUECLASS( FakeGeometrySource );
