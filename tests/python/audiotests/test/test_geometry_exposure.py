@@ -349,9 +349,11 @@ class TestGeometryExposure(BaseAudio2TestClass):
 
         self.AssertInWwise(sets=1, instances=1)
 
-    def test_portals_do_not_cut_meshes_by_default(self):
-        """Wwise re-cuts every mesh a portal overlaps on each portal visibility rebuild, which stalls the audio thread with big meshes."""
-        self.assertFalse(self.manager.geometryPortalSubtraction)
+    def test_portals_cut_meshes_by_default(self):
+        self.assertTrue(self.manager.geometryPortalSubtraction)
+
+    def test_meshes_let_some_sound_through_by_default(self):
+        self.assertAlmostEqual(self.manager.transmissionLoss, 0.8, places=6)
 
     def test_still_meshes_are_not_sent_again_while_the_scene_origin_moves(self):
         """Still meshes are not sent again while the scene origin moves 300 km."""
