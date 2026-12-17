@@ -57,6 +57,20 @@ const Be::ClassInfo* StretchAudio::ExposeToBlue()
 			"The event to play when the shot is missed. Comes from the stretch emitter.",
 			Be::READWRITE | Be::PERSIST
 		)
+		MAP_ATTRIBUTE(
+			"stopOutburstOnStop",
+			m_stopOutburstOnStop,
+			"Whether the outburst event stops when the stretch effect stops firing. Turn it off for a one-shot outburst, "
+			"so it plays to its end.",
+			Be::READWRITE | Be::PERSIST
+		)
+		MAP_ATTRIBUTE(
+			"stopImpactOnStop",
+			m_stopImpactOnStop,
+			"Whether the impact event stops when the stretch effect stops firing. Turn it off for a one-shot impact, "
+			"so it plays to its end.",
+			Be::READWRITE | Be::PERSIST
+		)
 		MAP_METHOD_AND_WRAP( 
 			"SetShotMissed", 
 			SetShotMissed, 
